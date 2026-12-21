@@ -1,0 +1,760 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/constants/app_constants.dart';
+import '../../../core/security/rbac_guard.dart';
+import '../../../core/utils/formatters.dart';
+import '../../auth/domain/app_user.dart';
+import '../../auth/presentation/auth_controller.dart';
+import '../domain/app_settings.dart';
+import '../domain/audit_log.dart';
+import 'account_edit_dialog.dart';
+import 'settings_controller.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final _serverKeyCtrl = TextEditingController();
+  final _clientKeyCtrl = TextEditingController();
+  final _webhookUrlCtrl = TextEditingController();
+  final _apiBaseUrlCtrl = TextEditingController();
+  final _lateFeeCtrl = TextEditingController();
+  final _dueDayCtrl = TextEditingController();
+  final _auditSearchCtrl = TextEditingController();
+
+  bool _isProduction = false;
+  bool _obscureServerKey = true;
+  bool _initializedForm = false;
+  bool _isSaving = false;
+
+  @override
+  void dispose() {
+    _serverKeyCtrl.dispose();
+    _clientKeyCtrl.dispose();
+    _webhookUrlCtrl.dispose();
+    _apiBaseUrlCtrl.dispose();
+    _lateFeeCtrl.dispose();
+    _dueDayCtrl.dispose();
+    _auditSearchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _populateForm(AppSettings settings) {
+    if (_initializedForm) return;
+    _serverKeyCtrl.text = settings.midtransServerKey;
+    _clientKeyCtrl.text = settings.midtransClientKey;
+    _webhookUrlCtrl.text = settings.midtransWebhookUrl;
+    _apiBaseUrlCtrl.text = settings.apiBaseUrl;
+    _lateFeeCtrl.text = '${settings.defaultLateFee}';
+    _dueDayCtrl.text = '${settings.defaultDueDay}';
+    _isProduction = settings.midtransIsProduction;
+    _initializedForm = true;
+  }
+
+  Future<void> _saveSettings(AppSettings current) async {
+    setState(() => _isSaving = true);
+    try {
+      final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 10).clamp(1, 28);
+      final lateFee = AppFormatters.parseRupiahInput(_lateFeeCtrl.text);
+      final updated = current.copyWith(
+        midtransServerKey: _serverKeyCtrl.text.trim(),
+        midtransClientKey: _clientKeyCtrl.text.trim(),
+        midtransWebhookUrl: _webhookUrlCtrl.text.trim(),
+        midtransIsProduction: _isProduction,
+        defaultLateFee: lateFee,
+        defaultDueDay: dueDay,
+        apiBaseUrl: _apiBaseUrlCtrl.text.trim(),
+        updatedAt: DateTime.now(),
+      );
+      await ref.read(settingsActionControllerProvider).saveSettings(updated);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Pengaturan Midtrans & denda default berhasil disimpan.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _editAccount(AppUser target) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => AccountEditDialog(user: target),
+    );
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Akun ${target.role.label} diperbarui.')),
+      );
+    }
+  }
+
+  Future<void> _confirmResetData() async {
+    final firstConfirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Kosongkan Semua Data Operasional?'),
+        content: const Text(
+          'Tindakan ini akan menghapus SEMUA data Master Unit, Tagihan, Riwayat Pembayaran, dan Audit Log hingga kembali ke kondisi kosong bersih.\n\nStruktur akun (1 Admin + 4 Staf) dan konfigurasi Midtrans tetap dipertahankan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppConstants.statusOverdue,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Ya, Kosongkan Data'),
+          ),
+        ],
+      ),
+    );
+    if (firstConfirm != true || !mounted) return;
+
+    try {
+      await ref
+          .read(settingsActionControllerProvider)
+          .clearAllOperationalData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Seluruh data unit, tagihan, riwayat, dan audit log telah dikosongkan.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = ref.watch(currentUserProvider);
+    if (!RbacGuard.canUser(user, AppPermission.accessSettings)) {
+      return Scaffold(
+        backgroundColor: AppConstants.softBackground,
+        body: Center(
+          child: Container(
+            margin: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: AppConstants.surfaceWhite,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppConstants.borderColor),
+            ),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.lock_rounded,
+                  size: 46,
+                  color: AppConstants.statusOverdue,
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'Akses Terbatas — Khusus Admin',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppConstants.navyHeader,
+                  ),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Staf Keuangan tidak memiliki izin untuk membuka Pengaturan Midtrans, Manajemen Akun, atau Audit Log.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppConstants.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final settingsAsync = ref.watch(appSettingsProvider);
+    final accountsAsync = ref.watch(managedAccountsProvider);
+    final logsAsync = ref.watch(auditLogsProvider);
+
+    return Scaffold(
+      backgroundColor: AppConstants.softBackground,
+      body: settingsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, _) => Center(child: Text('Gagal memuat pengaturan: $err')),
+        data: (settings) {
+          _populateForm(settings);
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+            children: [
+              // 1. Midtrans & Billing Configuration Card
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.credit_card_rounded,
+                            color: AppConstants.navyPrimary,
+                            size: 20,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Konfigurasi Midtrans (Core API / Snap)',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppConstants.navyHeader,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            label: Text('Mode Sandbox'),
+                            icon: Icon(Icons.science_outlined, size: 17),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            label: Text('Mode Produksi'),
+                            icon: Icon(Icons.verified_outlined, size: 17),
+                          ),
+                        ],
+                        selected: {_isProduction},
+                        onSelectionChanged: (set) {
+                          setState(() => _isProduction = set.first);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _serverKeyCtrl,
+                        obscureText: _obscureServerKey,
+                        decoration: InputDecoration(
+                          labelText: 'Midtrans Server Key',
+                          hintText: 'SB-Mid-server-xxxxxxxx (Sandbox)',
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscureServerKey
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              size: 19,
+                            ),
+                            onPressed: () {
+                              setState(
+                                () => _obscureServerKey = !_obscureServerKey,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _clientKeyCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Midtrans Client Key',
+                          hintText: 'SB-Mid-client-xxxxxxxx (Sandbox)',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _webhookUrlCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Webhook Notification URL',
+                          hintText: 'https://domain-anda.com/webhooks/midtrans',
+                          suffixIcon: IconButton(
+                            tooltip: 'Salin URL Webhook',
+                            icon: const Icon(Icons.copy_rounded, size: 18),
+                            onPressed: () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: _webhookUrlCtrl.text),
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Webhook URL disalin.'),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Divider(),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Nominal Denda & Integrasi Backend',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppConstants.navyHeader,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: _lateFeeCtrl,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Denda Default (Rp)',
+                                prefixText: 'Rp ',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _dueDayCtrl,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Tgl Tempo',
+                                hintText: '1–28',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _apiBaseUrlCtrl,
+                        decoration: const InputDecoration(
+                          labelText:
+                              'REST API Base URL (Opsional / PostgreSQL)',
+                          hintText: 'https://api.apartrent.anda/v1',
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: _isSaving
+                            ? null
+                            : () => _saveSettings(settings),
+                        icon: _isSaving
+                            ? const SizedBox(
+                                width: 15,
+                                height: 15,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.save_rounded, size: 18),
+                        label: const Text('Simpan Konfigurasi'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // 2. Account Management (1 Admin + 4 Finance Staff)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.manage_accounts_rounded,
+                            color: AppConstants.navyPrimary,
+                            size: 20,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Manajemen Akun (1 Admin & 4 Staf Keuangan)',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppConstants.navyHeader,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Nama, email, dan PIN untuk seluruh akun dapat diubah oleh Admin.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppConstants.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      accountsAsync.when(
+                        loading: () => const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Center(child: CircularProgressIndicator()),
+                        ),
+                        error: (e, _) => Text('Gagal memuat akun: $e'),
+                        data: (accounts) => Column(
+                          children: accounts.map((acc) {
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Material(
+                                color: AppConstants.softBackground,
+                                clipBehavior: Clip.antiAlias,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  side: const BorderSide(
+                                    color: AppConstants.borderColor,
+                                  ),
+                                ),
+                                child: ListTile(
+                                  dense: true,
+                                  leading: CircleAvatar(
+                                    radius: 17,
+                                    backgroundColor: acc.isAdmin
+                                        ? AppConstants.navyHeader
+                                        : AppConstants.navyPrimary.withValues(
+                                            alpha: 0.14,
+                                          ),
+                                    child: Icon(
+                                      acc.isAdmin
+                                          ? Icons.admin_panel_settings_rounded
+                                          : Icons.badge_outlined,
+                                      size: 17,
+                                      color: acc.isAdmin
+                                          ? Colors.white
+                                          : AppConstants.navyPrimary,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    acc.name,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${acc.role.label} • ${acc.email}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppConstants.textSecondary,
+                                    ),
+                                  ),
+                                  trailing: OutlinedButton(
+                                    onPressed: () => _editAccount(acc),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      minimumSize: Size.zero,
+                                    ),
+                                    child: const Text('Edit'),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // 3. Danger Zone: Clear Data
+              Card(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(
+                    color: AppConstants.statusOverdue.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.delete_sweep_rounded,
+                            color: AppConstants.statusOverdue,
+                            size: 20,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Kosongkan Data Aplikasi',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppConstants.statusOverdue,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Menghapus seluruh Master Unit, Tagihan, Riwayat Lunas, dan Audit Log agar aplikasi kembali ke kondisi kosong bersih.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppConstants.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppConstants.statusOverdue,
+                          side: const BorderSide(
+                            color: AppConstants.statusOverdue,
+                          ),
+                        ),
+                        onPressed: _confirmResetData,
+                        icon: const Icon(Icons.warning_amber_rounded, size: 18),
+                        label: const Text('Kosongkan Semua Data Operasional'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // 4. Audit Log Table
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.fact_check_outlined,
+                            color: AppConstants.navyPrimary,
+                            size: 20,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Tabel Audit Log Aktivitas',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppConstants.navyHeader,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _auditSearchCtrl,
+                        decoration: InputDecoration(
+                          hintText: 'Cari aktor, aksi, atau detail log...',
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 19,
+                          ),
+                          suffixIcon: _auditSearchCtrl.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.clear_rounded,
+                                    size: 18,
+                                  ),
+                                  onPressed: () {
+                                    _auditSearchCtrl.clear();
+                                    ref
+                                            .read(
+                                              auditLogSearchProvider.notifier,
+                                            )
+                                            .state =
+                                        '';
+                                    setState(() {});
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: (val) {
+                          ref.read(auditLogSearchProvider.notifier).state = val;
+                          setState(() {});
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      logsAsync.when(
+                        loading: () => const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(child: CircularProgressIndicator()),
+                        ),
+                        error: (e, _) => Text('Gagal memuat audit log: $e'),
+                        data: (logs) => _AuditLogTable(logs: logs),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AuditLogTable extends StatelessWidget {
+  const _AuditLogTable({required this.logs});
+
+  final List<AuditLog> logs;
+
+  @override
+  Widget build(BuildContext context) {
+    if (logs.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: AppConstants.softBackground,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Text(
+          'Belum ada catatan aktivitas pada Audit Log.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12.5, color: AppConstants.textSecondary),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: DataTable(
+        headingRowColor: WidgetStateProperty.all(AppConstants.softBackground),
+        columnSpacing: 16,
+        dataRowMinHeight: 44,
+        dataRowMaxHeight: 72,
+        columns: const [
+          DataColumn(
+            label: Text(
+              'Waktu',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              'Pengguna',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              'Aksi',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+            ),
+          ),
+          DataColumn(
+            label: Text(
+              'Detail',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+            ),
+          ),
+        ],
+        rows: logs.map((log) {
+          return DataRow(
+            cells: [
+              DataCell(
+                Text(
+                  AppFormatters.dateTime(log.createdAt),
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+              ),
+              DataCell(
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      log.actorName,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      log.actorRole.label,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AppConstants.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              DataCell(
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppConstants.navyPrimary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    log.action,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppConstants.navyPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              DataCell(
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 280),
+                  child: Text(
+                    log.details,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }).toList(),
+      ),
+    );
+  }
+}

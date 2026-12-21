@@ -1,0 +1,6 @@
+# Salin file ini menjadi `android/key.properties` untuk menandatangani build rilis (.aab / .apk)
+# Jangan pernah meng-commit `key.properties` atau file `.jks` ke Git!
+storePassword=GANTI_PASSWORD_KEYSTORE
+keyPassword=GANTI_PASSWORD_KEY
+keyAlias=apartrent_upload
+storeFile=../keystore/apartrent-upload-keystore.jks
