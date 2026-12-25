@@ -84,9 +84,11 @@ jobs:
       - name: Build Signed Release AAB (Android API 36)
         run: flutter build appbundle --release
 
-      - name: Verify APK signing certificate
+      - name: Verify APK signing certificate (v2/v3 scheme)
         run: |
-          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -E 'Owner:|SHA256:'
+          APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
+          echo "Using $APKSIGNER"
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
 
       - name: Prepare named release artifacts
         run: |
