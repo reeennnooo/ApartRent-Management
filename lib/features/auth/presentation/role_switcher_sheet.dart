@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../update/presentation/update_controller.dart';
@@ -33,7 +33,7 @@ class RoleSwitcherSheet extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             const Text(
-              'Simulasi / Ganti Peran Pengguna',
+              'Profil Akun Admin',
               style: TextStyle(
                 fontSize: 16.5,
                 fontWeight: FontWeight.w700,
@@ -42,110 +42,69 @@ class RoleSwitcherSheet extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Pilih akun Admin atau salah satu dari 4 Staf Keuangan untuk menguji hak akses (RBAC).',
+              'Anda masuk dengan akses penuh Admin tunggal. Nama, email, dan PIN dapat diubah melalui tab Pengaturan.',
               style: TextStyle(
                 fontSize: 12.5,
                 color: AppConstants.textSecondary,
               ),
             ),
             const SizedBox(height: 14),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: authState.availableUsers.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final user = authState.availableUsers[index];
-                  final isActive = user.id == current?.id;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () async {
-                      await ref
-                          .read(authControllerProvider.notifier)
-                          .switchAccount(user);
-                      if (context.mounted) {
-                        Navigator.of(context).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Berpindah ke ${user.name} (${user.role.label})',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
+            if (current != null)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: AppConstants.navyPrimary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppConstants.navyPrimary,
+                    width: 1.4,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 20,
+                      backgroundColor: AppConstants.navyHeader,
+                      child: Icon(
+                        Icons.admin_panel_settings_rounded,
+                        size: 20,
+                        color: Colors.white,
                       ),
-                      decoration: BoxDecoration(
-                        color: isActive
-                            ? AppConstants.navyPrimary.withValues(alpha: 0.08)
-                            : AppConstants.softBackground,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isActive
-                              ? AppConstants.navyPrimary
-                              : AppConstants.borderColor,
-                          width: isActive ? 1.5 : 1,
-                        ),
-                      ),
-                      child: Row(
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          CircleAvatar(
-                            radius: 18,
-                            backgroundColor: user.isAdmin
-                                ? AppConstants.navyHeader
-                                : AppConstants.navyPrimary.withValues(
-                                    alpha: 0.15,
-                                  ),
-                            child: Icon(
-                              user.isAdmin
-                                  ? Icons.admin_panel_settings_rounded
-                                  : Icons.badge_outlined,
-                              size: 18,
-                              color: user.isAdmin
-                                  ? Colors.white
-                                  : AppConstants.navyPrimary,
+                          Text(
+                            current.name,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppConstants.textPrimary,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  user.name,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppConstants.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  '${user.role.label} • ${user.email}',
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    color: AppConstants.textSecondary,
-                                  ),
-                                ),
-                              ],
+                          Text(
+                            '${current.role.label} • ${current.email}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppConstants.textSecondary,
                             ),
                           ),
-                          if (isActive)
-                            const Icon(
-                              Icons.check_circle_rounded,
-                              color: AppConstants.statusPaid,
-                              size: 20,
-                            ),
                         ],
                       ),
                     ),
-                  );
-                },
+                    const Icon(
+                      Icons.verified_rounded,
+                      color: AppConstants.statusPaid,
+                      size: 20,
+                    ),
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: 12),
             Consumer(
               builder: (context, ref, _) {

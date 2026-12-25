@@ -1,6 +1,5 @@
 enum UserRole {
-  admin('admin', 'Admin'),
-  financeStaff('finance_staff', 'Staf Keuangan');
+  admin('admin', 'Admin');
 
   const UserRole(this.dbValue, this.label);
 
@@ -8,10 +7,7 @@ enum UserRole {
   final String label;
 
   static UserRole fromDb(String value) {
-    return UserRole.values.firstWhere(
-      (role) => role.dbValue == value,
-      orElse: () => UserRole.financeStaff,
-    );
+    return UserRole.admin;
   }
 }
 
@@ -33,7 +29,6 @@ class AppUser {
   final DateTime updatedAt;
 
   bool get isAdmin => role == UserRole.admin;
-  bool get isFinanceStaff => role == UserRole.financeStaff;
 
   AppUser copyWith({
     String? name,

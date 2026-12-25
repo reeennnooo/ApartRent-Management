@@ -112,7 +112,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Kosongkan Semua Data Operasional?'),
         content: const Text(
-          'Tindakan ini akan menghapus SEMUA data Master Unit, Tagihan, Riwayat Pembayaran, dan Audit Log hingga kembali ke kondisi kosong bersih.\n\nStruktur akun (1 Admin + 4 Staf) dan konfigurasi Midtrans tetap dipertahankan.',
+          'Tindakan ini akan menghapus SEMUA data Master Unit, Tagihan, Riwayat Pembayaran, dan Audit Log hingga kembali ke kondisi kosong bersih.\n\nAkun Admin dan konfigurasi Midtrans tetap dipertahankan.',
         ),
         actions: [
           TextButton(
@@ -177,7 +177,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 SizedBox(height: 12),
                 Text(
-                  'Akses Terbatas — Khusus Admin',
+                  'Akses Khusus Admin',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -186,7 +186,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 SizedBox(height: 6),
                 Text(
-                  'Staf Keuangan tidak memiliki izin untuk membuka Pengaturan Midtrans, Manajemen Akun, atau Audit Log.',
+                  'Silakan masuk menggunakan akun Admin untuk membuka Pengaturan Midtrans, Akun, dan Audit Log.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,
@@ -389,7 +389,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 14),
 
-              // 2. Account Management (1 Admin + 4 Finance Staff)
+              // 2. Account Management (Single Admin)
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -406,7 +406,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Manajemen Akun (1 Admin & 4 Staf Keuangan)',
+                              'Manajemen Akun Admin',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
@@ -418,7 +418,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'Nama, email, dan PIN untuk seluruh akun dapat diubah oleh Admin.',
+                        'Nama, email login, dan PIN akun Admin tunggal dapat diubah kapan saja.',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppConstants.textSecondary,

@@ -27,6 +27,8 @@ class ApartmentUnit {
     required this.tenantEmail,
     required this.monthlyRent,
     required this.status,
+    this.paymentDueDate,
+    this.lastPaymentDate,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -41,10 +43,51 @@ class ApartmentUnit {
   final String tenantEmail;
   final int monthlyRent;
   final UnitStatus status;
+
+  /// Full date (day, month, year) of monthly rent payment deadline for this unit.
+  final DateTime? paymentDueDate;
+
+  /// Full date (day, month, year) when payment was made by the tenant.
+  final DateTime? lastPaymentDate;
+
   final DateTime createdAt;
   final DateTime updatedAt;
 
   bool get isOccupied => status == UnitStatus.occupied;
+
+  /// Day-of-month recurring deadline (e.g. 10 = every 10th of each month).
+  int? get monthlyDueDay => paymentDueDate?.day;
+
+  /// Returns true if unit has a due date in the past and no tenant payment recorded yet.
+  bool get isOverdueUnpaid {
+    if (!isOccupied || paymentDueDate == null || lastPaymentDate != null) {
+      return false;
+    }
+    final now = DateTime.now();
+    final todayOnly = DateTime(now.year, now.month, now.day);
+    final dueOnly = DateTime(
+      paymentDueDate!.year,
+      paymentDueDate!.month,
+      paymentDueDate!.day,
+    );
+    return dueOnly.isBefore(todayOnly);
+  }
+
+  /// Positive if paid after due date, 0 or negative if paid on/before due date.
+  int? get paidDaysDiffFromDue {
+    if (paymentDueDate == null || lastPaymentDate == null) return null;
+    final dueOnly = DateTime(
+      paymentDueDate!.year,
+      paymentDueDate!.month,
+      paymentDueDate!.day,
+    );
+    final paidOnly = DateTime(
+      lastPaymentDate!.year,
+      lastPaymentDate!.month,
+      lastPaymentDate!.day,
+    );
+    return paidOnly.difference(dueOnly).inDays;
+  }
 
   ApartmentUnit copyWith({
     String? unitNumber,
@@ -56,6 +99,10 @@ class ApartmentUnit {
     String? tenantEmail,
     int? monthlyRent,
     UnitStatus? status,
+    DateTime? paymentDueDate,
+    bool clearPaymentDueDate = false,
+    DateTime? lastPaymentDate,
+    bool clearLastPaymentDate = false,
     DateTime? updatedAt,
   }) {
     return ApartmentUnit(
@@ -69,6 +116,12 @@ class ApartmentUnit {
       tenantEmail: tenantEmail ?? this.tenantEmail,
       monthlyRent: monthlyRent ?? this.monthlyRent,
       status: status ?? this.status,
+      paymentDueDate: clearPaymentDueDate
+          ? null
+          : (paymentDueDate ?? this.paymentDueDate),
+      lastPaymentDate: clearLastPaymentDate
+          ? null
+          : (lastPaymentDate ?? this.lastPaymentDate),
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -86,12 +139,16 @@ class ApartmentUnit {
       'tenant_email': tenantEmail,
       'monthly_rent': monthlyRent,
       'status': status.dbValue,
+      'payment_due_date': paymentDueDate?.toIso8601String(),
+      'last_payment_date': lastPaymentDate?.toIso8601String(),
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
     };
   }
 
   factory ApartmentUnit.fromMap(Map<String, Object?> map) {
+    final dueRaw = map['payment_due_date'] as String?;
+    final paidRaw = map['last_payment_date'] as String?;
     return ApartmentUnit(
       id: map['id']! as String,
       unitNumber: map['unit_number']! as String,
@@ -103,6 +160,12 @@ class ApartmentUnit {
       tenantEmail: (map['tenant_email'] as String?) ?? '',
       monthlyRent: (map['monthly_rent'] as num).toInt(),
       status: UnitStatus.fromDb(map['status']! as String),
+      paymentDueDate: dueRaw != null && dueRaw.isNotEmpty
+          ? DateTime.tryParse(dueRaw)
+          : null,
+      lastPaymentDate: paidRaw != null && paidRaw.isNotEmpty
+          ? DateTime.tryParse(paidRaw)
+          : null,
       createdAt:
           DateTime.tryParse((map['created_at'] as String?) ?? '') ??
           DateTime.now(),

@@ -121,9 +121,10 @@ jobs:
           Rilis **ApartRent Management ${TAG}** (Build ${VERSION_CODE} • Android API 36).
 
           ### Pembaruan & Fitur Utama
-          - **Update Langsung Tanpa Uninstall**: APK & AAB ditandatangani dengan Release Keystore permanen sehingga pembaruan ke versi berikutnya langsung menimpa aplikasi lama tanpa menghapus data SQLite.
-          - **Notifikasi Update di Dalam Aplikasi**: Otomatis mendeteksi rilis terbaru dari GitHub Releases, menampilkan dialog & banner notifikasi update, progres unduhan APK real-time, dan langsung membuka installer Android.
-          - **Manajemen Sewa Apartemen Lengkap**: Tema Navy & Putih (font Inter), RBAC 1 Admin + 4 Staf Keuangan, 5 Tab (Dasbor, Tagihan paginasi 25/hal & Generate Massal, Riwayat PDF/CSV, Master Unit, Pengaturan & Audit Log), Midtrans QRIS Dinamis 15 menit & VA (BCA, Mandiri, BNI, BRI), serta kirim WA/Email.
+          - **Akun Tunggal 1 Admin**: Seluruh akun Staf Keuangan telah dihapus dan disederhanakan menjadi 1 akun Admin penuh (termasuk migrasi otomatis SQLite v2 tanpa menghapus data unit/tagihan).
+          - **Petunjuk Tanggal Pembayaran di Setiap Unit**: Menampilkan lengkap **Tanggal, Bulan, dan Tahun batas pembayaran bulanan** serta **Tanggal, Bulan, dan Tahun pembayaran dilakukan oleh penyewa** (sinkron otomatis saat tagihan dilunasi + tombol cepat *Catat Tgl Bayar*).
+          - **Update Langsung Tanpa Uninstall & Notifikasi Update**: APK & AAB ditandatangani dengan Release Keystore permanen + notifikasi update otomatis dari GitHub Releases.
+          - **Manajemen Sewa Apartemen Lengkap**: Tema Navy & Putih (font Inter), 5 Tab (Dasbor, Tagihan paginasi 25/hal & Generate Massal, Riwayat PDF/CSV, Master Unit, Pengaturan & Audit Log), Midtrans QRIS Dinamis 15 menit & VA (BCA, Mandiri, BNI, BRI), serta kirim WA/Email.
 
           ### Unduhan
           - **\`ApartRent-Management-v${VERSION_NAME}.apk\`**: Instal langsung di HP/Emulator Android (API 24–36).

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:apartrent_management/core/database/app_database.dart';
 import 'package:apartrent_management/core/security/rbac_guard.dart';
 import 'package:apartrent_management/features/auth/data/user_repository_impl.dart';
@@ -9,6 +11,7 @@ import 'package:apartrent_management/features/settings/data/settings_repository_
 import 'package:apartrent_management/features/units/data/unit_repository_impl.dart';
 import 'package:apartrent_management/features/units/domain/apartment_unit.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -23,8 +26,8 @@ void main() {
     );
   }
 
-  group('Clean Empty Initial State & RBAC', () {
-    test('starts completely empty for units/invoices/logs with 1 Admin + 4 Staff accounts', () async {
+  group('Clean Empty Initial State, Single Admin & DB v1->v2 Migration', () {
+    test('starts completely empty for units/invoices/logs with ONLY 1 Admin account', () async {
       final db = await openInMemoryDb();
       addTearDown(db.close);
 
@@ -34,9 +37,16 @@ void main() {
       final auditRepo = SqliteAuditLogRepository(db);
 
       final users = await userRepo.getAllUsers();
-      expect(users.length, 5);
-      expect(users.where((u) => u.role == UserRole.admin).length, 1);
-      expect(users.where((u) => u.role == UserRole.financeStaff).length, 4);
+      expect(users.length, 1);
+      expect(users.first.role, UserRole.admin);
+      expect(users.first.email, 'admin@apartrent.id');
+
+      expect(RbacGuard.can(UserRole.admin, AppPermission.manageUnits), isTrue);
+      expect(
+        RbacGuard.can(UserRole.admin, AppPermission.accessSettings),
+        isTrue,
+      );
+      expect(RbacGuard.canUser(null, AppPermission.accessSettings), isFalse);
 
       final units = await unitRepo.getUnits();
       expect(units, isEmpty);
@@ -49,68 +59,120 @@ void main() {
       expect(logs, isEmpty);
     });
 
-    test('enforces strict RBAC matrix between Admin and Finance Staff', () {
-      expect(RbacGuard.can(UserRole.admin, AppPermission.manageUnits), isTrue);
-      expect(
-        RbacGuard.can(UserRole.admin, AppPermission.accessSettings),
-        isTrue,
+    test('migrates v1 database cleanly to v2: deletes finance_staff, keeps Admin & units, adds payment dates', () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'apartrent_mig_test_',
       );
-      expect(
-        RbacGuard.can(UserRole.admin, AppPermission.deleteInvoice),
-        isTrue,
-      );
+      final dbPath = p.join(tempDir.path, 'legacy_v1.db');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
 
-      // Finance staff permissions
-      expect(
-        RbacGuard.can(UserRole.financeStaff, AppPermission.viewDashboard),
-        isTrue,
-      );
-      expect(
-        RbacGuard.can(
-          UserRole.financeStaff,
-          AppPermission.generateBulkInvoices,
+      // Simulate an existing v1 database from v1.1.0 with 1 Admin + 4 Staff + 1 Unit
+      final legacyDb = await databaseFactoryFfi.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, version) async {
+            await db.execute('''
+                CREATE TABLE users (
+                  id TEXT PRIMARY KEY,
+                  name TEXT NOT NULL,
+                  email TEXT NOT NULL UNIQUE,
+                  role TEXT NOT NULL,
+                  pin TEXT NOT NULL,
+                  updated_at TEXT NOT NULL
+                )
+              ''');
+            await db.execute('''
+                CREATE TABLE units (
+                  id TEXT PRIMARY KEY,
+                  unit_number TEXT NOT NULL UNIQUE,
+                  tower TEXT NOT NULL,
+                  floor INTEGER NOT NULL,
+                  unit_type TEXT NOT NULL,
+                  tenant_name TEXT NOT NULL DEFAULT '',
+                  tenant_phone TEXT NOT NULL DEFAULT '',
+                  tenant_email TEXT NOT NULL DEFAULT '',
+                  monthly_rent INTEGER NOT NULL DEFAULT 0,
+                  status TEXT NOT NULL DEFAULT 'vacant',
+                  created_at TEXT NOT NULL,
+                  updated_at TEXT NOT NULL
+                )
+              ''');
+            final now = DateTime.now().toIso8601String();
+            await db.insert('users', {
+              'id': 'usr_admin_1',
+              'name': 'Admin Khusus',
+              'email': 'owner@apartrent.id',
+              'role': 'admin',
+              'pin': '654321',
+              'updated_at': now,
+            });
+            for (var i = 1; i <= 4; i++) {
+              await db.insert('users', {
+                'id': 'usr_staff_$i',
+                'name': 'Staf Keuangan $i',
+                'email': 'staf$i@apartrent.id',
+                'role': 'finance_staff',
+                'pin': '123456',
+                'updated_at': now,
+              });
+            }
+            await db.insert('units', {
+              'id': 'unit_legacy_1',
+              'unit_number': 'A-501',
+              'tower': 'Tower A',
+              'floor': 5,
+              'unit_type': '1BR',
+              'tenant_name': 'Siti Aminah',
+              'tenant_phone': '08123456789',
+              'tenant_email': 'siti@example.com',
+              'monthly_rent': 4000000,
+              'status': 'occupied',
+              'created_at': now,
+              'updated_at': now,
+            });
+          },
         ),
-        isTrue,
       );
-      expect(
-        RbacGuard.can(UserRole.financeStaff, AppPermission.sendInvoice),
-        isTrue,
-      );
-      expect(
-        RbacGuard.can(UserRole.financeStaff, AppPermission.showPaymentGateway),
-        isTrue,
-      );
-      expect(
-        RbacGuard.can(UserRole.financeStaff, AppPermission.exportReceiptAndCsv),
-        isTrue,
-      );
+      await legacyDb.close();
 
-      // Finance staff forbidden actions
-      expect(
-        RbacGuard.can(UserRole.financeStaff, AppPermission.manageUnits),
-        isFalse,
+      // Reopen with v2 AppDatabase -> triggers _onUpgrade
+      final upgradedAppDb = AppDatabase(
+        factory: databaseFactoryFfi,
+        customPath: dbPath,
       );
-      expect(
-        RbacGuard.can(UserRole.financeStaff, AppPermission.deleteInvoice),
-        isFalse,
+      addTearDown(upgradedAppDb.close);
+
+      final rawDb = await upgradedAppDb.database;
+      final allUserRows = await rawDb.query('users');
+      expect(allUserRows.length, 1);
+      expect(allUserRows.first['email'], 'owner@apartrent.id');
+
+      final unitRepo = SqliteUnitRepository(upgradedAppDb);
+      final units = await unitRepo.getUnits();
+      expect(units.length, 1);
+      expect(units.first.unitNumber, 'A-501');
+
+      // Verify new date columns can be saved on migrated unit
+      await unitRepo.upsertUnit(
+        units.first.copyWith(
+          paymentDueDate: DateTime(2026, 12, 15),
+          lastPaymentDate: DateTime(2026, 12, 12),
+        ),
       );
-      expect(
-        RbacGuard.can(UserRole.financeStaff, AppPermission.reviseInvoice),
-        isFalse,
-      );
-      expect(
-        RbacGuard.can(UserRole.financeStaff, AppPermission.accessSettings),
-        isFalse,
-      );
-      expect(
-        RbacGuard.can(UserRole.financeStaff, AppPermission.resetData),
-        isFalse,
-      );
+      final refreshed = await unitRepo.getById('unit_legacy_1');
+      expect(refreshed?.paymentDueDate, DateTime(2026, 12, 15));
+      expect(refreshed?.lastPaymentDate, DateTime(2026, 12, 12));
+      expect(refreshed?.paidDaysDiffFromDue, -3);
     });
   });
 
-  group('Bulk Generation, 25-Row Pagination, Settlement & Reset', () {
-    test('generates bulk invoices for 60 occupied units, paginates 25/page, settles, and clears cleanly', () async {
+  group('Bulk Generation, 25-Row Pagination, Unit Date Sync & Reset', () {
+    test('generates bulk invoices for 60 occupied units, paginates 25/page, syncs unit payment date on settle, and clears cleanly', () async {
       final db = await openInMemoryDb();
       addTearDown(db.close);
 
@@ -120,7 +182,7 @@ void main() {
       final userRepo = SqliteUserRepository(db);
       final now = DateTime.now();
 
-      // Insert 60 occupied + 5 vacant units
+      // Insert 60 occupied (each with explicit monthly due date on the 15th) + 5 vacant units
       for (var i = 1; i <= 65; i++) {
         final isOccupied = i <= 60;
         await unitRepo.upsertUnit(
@@ -137,13 +199,14 @@ void main() {
             tenantEmail: isOccupied ? 'tenant$i@example.com' : '',
             monthlyRent: 3500000,
             status: isOccupied ? UnitStatus.occupied : UnitStatus.vacant,
+            paymentDueDate: DateTime(2026, 11, 15),
             createdAt: now,
             updatedAt: now,
           ),
         );
       }
 
-      // First bulk generate creates 60 invoices
+      // First bulk generate creates 60 invoices honoring unit's due day (15th of 2026-12)
       final gen1 = await invoiceRepo.generateBulkForOccupiedUnits(
         period: '2026-12',
         dueDate: DateTime(2026, 12, 28),
@@ -169,26 +232,34 @@ void main() {
       expect(page2.items.length, 25);
       expect(page3.items.length, 10);
 
-      // Mark 2 invoices paid (1 QRIS, 1 VA BCA)
+      // Verify unit's recurring day (15) was applied to December 2026 invoice
+      expect(page1.items.first.dueDate, DateTime(2026, 12, 15));
+
+      // Mark 2 invoices paid -> verify unit's lastPaymentDate is automatically synced
       final firstInv = page1.items[0];
       final secondInv = page1.items[1];
+      final paidDate = DateTime(2026, 12, 14, 15, 45);
 
       final paid1 = await invoiceRepo.markAsPaid(
         invoiceId: firstInv.id,
         midtransOrderId: 'ORD-1',
         midtransTransactionId: 'TX-1',
         paymentChannel: 'QRIS',
-        paidAt: now,
+        paidAt: paidDate,
       );
       expect(paid1.status, InvoiceStatus.paid);
       expect(paid1.receiptNumber, startsWith('KWT/202612/'));
+
+      final syncedUnit = await unitRepo.getById(firstInv.unitId);
+      expect(syncedUnit?.paymentDueDate, DateTime(2026, 12, 15));
+      expect(syncedUnit?.lastPaymentDate, DateTime(2026, 12, 14));
 
       await invoiceRepo.markAsPaid(
         invoiceId: secondInv.id,
         midtransOrderId: 'ORD-2',
         midtransTransactionId: 'TX-2',
         paymentChannel: 'VA BCA',
-        paidAt: now,
+        paidAt: paidDate,
       );
 
       // Dashboard aggregation verifies occupancy, totals, and QRIS vs VA 50/50
@@ -202,11 +273,11 @@ void main() {
       expect(dashboard.channelBreakdown.vaCount, 1);
       expect(dashboard.channelBreakdown.qrisPercentage, 50.0);
 
-      // Clear operational data returns to clean empty while preserving 5 users
+      // Clear operational data returns to clean empty while preserving the 1 Admin account
       await settingsRepo.clearAllOperationalData();
       expect((await unitRepo.getUnits()), isEmpty);
       expect((await invoiceRepo.getInvoices()).totalCount, 0);
-      expect((await userRepo.getAllUsers()).length, 5);
+      expect((await userRepo.getAllUsers()).length, 1);
     });
   });
 }

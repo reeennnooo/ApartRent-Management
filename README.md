@@ -2,7 +2,7 @@
 
 Aplikasi Android manajemen sewa apartemen bulanan (skala **100–300 unit**) yang dibangun menggunakan **Flutter (Dart, Material 3)** dengan tema korporat **Biru Navy & Putih** (`Inter`), kontrol akses berbasis peran (**RBAC**), pembayaran **Midtrans (QRIS Dinamis 15 menit & Virtual Account BCA/Mandiri/BNI/BRI)**, pengiriman tagihan via **WhatsApp & Email**, pencetakan **Kuitansi PDF**, ekspor **CSV**, serta penyimpanan lokal **SQLite** yang siap disambungkan ke backend **REST API + PostgreSQL**.
 
-> **Kondisi Awal Kosong Bersih**: Saat pertama kali dijalankan, aplikasi dimulai dengan **0 unit, 0 tagihan, 0 transaksi riwayat, dan 0 audit log** agar langsung siap digunakan untuk operasional pribadi. Hanya struktur 5 akun bawaan (1 Admin + 4 Staf Keuangan) dan konfigurasi default yang tersedia.
+> **Kondisi Awal Kosong Bersih**: Saat pertama kali dijalankan, aplikasi dimulai dengan **0 unit, 0 tagihan, 0 transaksi riwayat, dan 0 audit log** agar langsung siap digunakan untuk operasional pribadi. Hanya **1 akun Admin** bawaan dan konfigurasi default yang tersedia.
 
 ---
 
@@ -11,20 +11,18 @@ Aplikasi Android manajemen sewa apartemen bulanan (skala **100–300 unit**) yan
 1. **Identitas Visual & Material 3**
    - Header / AppBar Navy `#0B1B32`, aksen & tombol utama `#142F55`, latar lembut `#F0F4F9`, kartu putih `#FFFFFF`.
    - Indikator status warna: **Lunas** (`#10B981`), **Menunggu** (`#F59E0B`), **Terlambat** (`#F43F5E`).
-   - Tipografi `Inter` via `google_fonts`.
+   - Tipografi `Inter` via `google_fonts` (terbundel lokal untuk dukungan offline penuh).
 
-2. **Pengguna & Hak Akses (RBAC)**
-   - **1 Akun Admin** (`admin@apartrent.id`) dan **4 Akun Staf Keuangan** (`staf1@apartrent.id` s.d. `staf4@apartrent.id`), PIN bawaan: `123456`.
-   - Nama, email, dan PIN seluruh akun dapat diedit oleh Admin melalui tab **Pengaturan**.
-   - **Switch Peran Instan**: Ketuk chip peran pada pojok kanan atas AppBar atau pilih akun di layar Login untuk menguji perbedaan hak akses secara langsung.
-   - **Pembatasan Staf Keuangan**: Tidak dapat menambah/mengedit/menghapus Master Unit, tidak dapat merevisi/menghapus tagihan, dan tidak dapat membuka tab **Pengaturan & Audit Log**.
+2. **Akses Tunggal 1 Admin**
+   - **1 Akun Admin** (`admin@apartrent.id`, PIN bawaan: `123456`) dengan akses penuh ke seluruh fitur.
+   - Nama, email login, dan PIN akun Admin dapat diedit langsung melalui tab **Pengaturan**.
 
 3. **5 Tab Navigasi Utama**
    - **Dasbor**: 4 kartu KPI (Okupansi Unit, Total Tagihan Bulan Ini, Total Lunas & % koleksi, Belum Terbayar), grafik batang pemasukan 6 bulan terakhir, diagram proporsi kanal QRIS vs VA, dan daftar tagihan jatuh tempo terdekat.
    - **Tagihan**: Sewa bulanan saja (**Sewa Pokok + Denda Keterlambatan opsional**, tanpa IPL/utilitas), filter Periode (`YYYY-MM`), Tower, Status, pencarian teks, **paginasi 25 baris/halaman**, tombol **Generate Massal**, **Kirim (WA/Email)**, dan **QRIS / VA**.
    - **Riwayat & Rekonsiliasi**: Daftar transaksi lunas lengkap dengan No. Kuitansi, ID Transaksi Midtrans, waktu lunas, kanal bayar, cetak/simpan **Kuitansi PDF**, serta **Ekspor CSV**.
-   - **Master Unit & Kontrak**: Daftar unit per tower/lantai dengan field lengkap (`Nomor Unit`, `Tower`, `Lantai`, `Tipe Studio/1BR/2BR`, `Nama Penyewa`, `No. HP/WA`, `Email`, `Tarif Sewa Bulanan`, `Status Terisi/Kosong`).
-   - **Pengaturan & Audit Log (Khusus Admin)**: Konfigurasi Midtrans (`Server Key`, `Client Key`, `Webhook URL`, Mode Sandbox/Produksi), nominal denda & tanggal jatuh tempo default, Manajemen Akun, tombol **Kosongkan Data Operasional**, dan tabel **Audit Log Aktivitas**.
+   - **Master Unit & Kontrak**: Daftar unit per tower/lantai dengan field lengkap (`Nomor Unit`, `Tower`, `Lantai`, `Tipe Studio/1BR/2BR`, `Nama Penyewa`, `No. HP/WA`, `Email`, `Tarif Sewa Bulanan`, `Status Terisi/Kosong`) serta petunjuk **Tanggal, Bulan, dan Tahun batas pembayaran bulanan** dan **Tanggal, Bulan, dan Tahun saat pembayaran dilakukan penyewa** (sinkron otomatis saat tagihan lunas + tombol cepat *Catat Tgl Bayar*).
+   - **Pengaturan & Audit Log**: Konfigurasi Midtrans (`Server Key`, `Client Key`, `Webhook URL`, Mode Sandbox/Produksi), nominal denda & tanggal jatuh tempo default, Manajemen Akun Admin, cek pembaruan aplikasi, tombol **Kosongkan Data Operasional**, dan tabel **Audit Log Aktivitas**.
 
 ---
 

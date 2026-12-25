@@ -6,13 +6,13 @@ import '../constants/app_constants.dart';
 /// Local SQLite database manager for ApartRent Management.
 ///
 /// Initializes in a CLEAN EMPTY state for operational tables (`units`,
-/// `invoices`, `audit_logs`), seeding only the default 1 Admin + 4 Finance
-/// Staff account slots and default application settings.
+/// `invoices`, `audit_logs`), seeding only the single Admin account and
+/// default application settings.
 class AppDatabase {
   AppDatabase({this.factory, this.customPath});
 
   static const String dbFileName = 'apartrent_management.db';
-  static const int dbVersion = 1;
+  static const int dbVersion = 2;
 
   final DatabaseFactory? factory;
   final String? customPath;
@@ -53,8 +53,38 @@ class AppDatabase {
 
   /// Preserves all existing SQLite tables and records across in-place APK updates.
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // Future schema migrations go here using ALTER TABLE / CREATE TABLE IF NOT EXISTS
-    // so existing units, invoices, payments, settings, and audit logs are never lost.
+    if (oldVersion < 2) {
+      // Remove all finance staff accounts, keeping only the Admin account.
+      await db.delete('users', where: "role != 'admin'");
+
+      // Ensure at least 1 Admin account exists.
+      final adminCountRows = await db.rawQuery(
+        "SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin'",
+      );
+      final adminCount = ((adminCountRows.first['cnt'] as num?) ?? 0).toInt();
+      if (adminCount == 0) {
+        await db.insert('users', {
+          'id': 'usr_admin_1',
+          'name': 'Admin Utama',
+          'email': 'admin@apartrent.id',
+          'role': 'admin',
+          'pin': AppConstants.defaultPin,
+          'updated_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+
+      // Add per-unit payment due date & tenant payment date columns safely.
+      final unitColumns = await db.rawQuery('PRAGMA table_info(units)');
+      final colNames = unitColumns
+          .map((row) => (row['name'] as String?) ?? '')
+          .toSet();
+      if (!colNames.contains('payment_due_date')) {
+        await db.execute('ALTER TABLE units ADD COLUMN payment_due_date TEXT');
+      }
+      if (!colNames.contains('last_payment_date')) {
+        await db.execute('ALTER TABLE units ADD COLUMN last_payment_date TEXT');
+      }
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -81,6 +111,8 @@ class AppDatabase {
         tenant_email TEXT NOT NULL DEFAULT '',
         monthly_rent INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'vacant',
+        payment_due_date TEXT,
+        last_payment_date TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -175,53 +207,15 @@ class AppDatabase {
     final now = DateTime.now().toIso8601String();
     final batch = db.batch();
 
-    // 1 default Admin + 4 default Finance Staff (editable by Admin)
-    final defaultUsers = [
-      {
-        'id': 'usr_admin_1',
-        'name': 'Admin Utama',
-        'email': 'admin@apartrent.id',
-        'role': 'admin',
-        'pin': AppConstants.defaultPin,
-        'updated_at': now,
-      },
-      {
-        'id': 'usr_staff_1',
-        'name': 'Staf Keuangan 1',
-        'email': 'staf1@apartrent.id',
-        'role': 'finance_staff',
-        'pin': AppConstants.defaultPin,
-        'updated_at': now,
-      },
-      {
-        'id': 'usr_staff_2',
-        'name': 'Staf Keuangan 2',
-        'email': 'staf2@apartrent.id',
-        'role': 'finance_staff',
-        'pin': AppConstants.defaultPin,
-        'updated_at': now,
-      },
-      {
-        'id': 'usr_staff_3',
-        'name': 'Staf Keuangan 3',
-        'email': 'staf3@apartrent.id',
-        'role': 'finance_staff',
-        'pin': AppConstants.defaultPin,
-        'updated_at': now,
-      },
-      {
-        'id': 'usr_staff_4',
-        'name': 'Staf Keuangan 4',
-        'email': 'staf4@apartrent.id',
-        'role': 'finance_staff',
-        'pin': AppConstants.defaultPin,
-        'updated_at': now,
-      },
-    ];
-
-    for (final user in defaultUsers) {
-      batch.insert('users', user, conflictAlgorithm: ConflictAlgorithm.ignore);
-    }
+    // Single Admin account (name, email, and PIN editable by Admin)
+    batch.insert('users', {
+      'id': 'usr_admin_1',
+      'name': 'Admin Utama',
+      'email': 'admin@apartrent.id',
+      'role': 'admin',
+      'pin': AppConstants.defaultPin,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
 
     batch.insert('app_settings', {
       'id': 1,

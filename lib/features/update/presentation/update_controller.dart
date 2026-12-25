@@ -21,8 +21,8 @@ enum AppUpdateStatus {
 class AppUpdateState {
   const AppUpdateState({
     this.status = AppUpdateStatus.idle,
-    this.installedVersion = '1.1.0',
-    this.installedBuildNumber = '2',
+    this.installedVersion = '1.2.0',
+    this.installedBuildNumber = '3',
     this.updateInfo,
     this.downloadProgress = 0,
     this.downloadedBytes = 0,

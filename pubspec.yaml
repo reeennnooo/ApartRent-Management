@@ -1,7 +1,7 @@
 name: apartrent_management
 description: "ApartRent Management — Aplikasi manajemen sewa apartemen bulanan (100–300 unit) dengan Midtrans QRIS/VA, RBAC, Kuitansi PDF, dan Ekspor CSV."
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.14.0

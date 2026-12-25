@@ -222,8 +222,16 @@ class SqliteInvoiceRepository implements InvoiceRepository {
 
     final now = DateTime.now();
     final todayDateOnly = DateTime(now.year, now.month, now.day);
-    final dueDateOnly = DateTime(dueDate.year, dueDate.month, dueDate.day);
-    final isAlreadyOverdue = dueDateOnly.isBefore(todayDateOnly);
+    final defaultDueOnly = DateTime(dueDate.year, dueDate.month, dueDate.day);
+
+    final periodParts = period.split('-');
+    final periodYear = periodParts.length == 2
+        ? (int.tryParse(periodParts[0]) ?? defaultDueOnly.year)
+        : defaultDueOnly.year;
+    final periodMonth = periodParts.length == 2
+        ? (int.tryParse(periodParts[1]) ?? defaultDueOnly.month)
+        : defaultDueOnly.month;
+    final daysInPeriodMonth = DateTime(periodYear, periodMonth + 1, 0).day;
 
     var createdCount = 0;
     var skippedCount = 0;
@@ -243,7 +251,20 @@ class SqliteInvoiceRepository implements InvoiceRepository {
           '',
         );
         final invoiceNumber = 'INV/$compactPeriod/$cleanUnit-$seqStr';
-        final lateFee = (applyLateFeeIfOverdue && isAlreadyOverdue)
+
+        // Use unit's recurring monthly due day if configured, otherwise fallback to bulk dueDate
+        final DateTime unitDueDate;
+        if (unit.paymentDueDate != null) {
+          final clampedDay = unit.paymentDueDate!.day.clamp(
+            1,
+            daysInPeriodMonth,
+          );
+          unitDueDate = DateTime(periodYear, periodMonth, clampedDay);
+        } else {
+          unitDueDate = defaultDueOnly;
+        }
+        final isUnitOverdue = unitDueDate.isBefore(todayDateOnly);
+        final lateFee = (applyLateFeeIfOverdue && isUnitOverdue)
             ? defaultLateFee
             : 0;
 
@@ -261,10 +282,8 @@ class SqliteInvoiceRepository implements InvoiceRepository {
           baseRent: unit.monthlyRent,
           lateFee: lateFee,
           totalAmount: unit.monthlyRent + lateFee,
-          dueDate: dueDateOnly,
-          status: isAlreadyOverdue
-              ? InvoiceStatus.overdue
-              : InvoiceStatus.pending,
+          dueDate: unitDueDate,
+          status: isUnitOverdue ? InvoiceStatus.overdue : InvoiceStatus.pending,
           createdAt: now,
           updatedAt: now,
         );
@@ -274,6 +293,20 @@ class SqliteInvoiceRepository implements InvoiceRepository {
           invoice.toMap(),
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
+
+        // Keep unit's displayed monthly deadline in sync with generated period
+        if (unit.paymentDueDate == null ||
+            unit.paymentDueDate!.isBefore(unitDueDate)) {
+          batch.update(
+            'units',
+            {
+              'payment_due_date': unitDueDate.toIso8601String(),
+              'updated_at': now.toIso8601String(),
+            },
+            where: 'id = ?',
+            whereArgs: [unit.id],
+          );
+        }
         createdCount++;
       }
       await batch.commit(noResult: true);
@@ -358,6 +391,7 @@ class SqliteInvoiceRepository implements InvoiceRepository {
         existing.receiptNumber ??
         await _generateReceiptNumber(db, existing.period);
 
+    final now = DateTime.now();
     final updated = existing.copyWith(
       status: InvoiceStatus.paid,
       midtransOrderId: midtransOrderId,
@@ -365,15 +399,27 @@ class SqliteInvoiceRepository implements InvoiceRepository {
       paymentChannel: paymentChannel,
       receiptNumber: receiptNumber,
       paidAt: paidAt,
-      updatedAt: DateTime.now(),
+      updatedAt: now,
     );
 
-    await db.update(
-      'invoices',
-      updated.toMap(),
-      where: 'id = ?',
-      whereArgs: [invoiceId],
-    );
+    final paidDateOnly = DateTime(paidAt.year, paidAt.month, paidAt.day);
+    await db.transaction((txn) async {
+      await txn.update(
+        'invoices',
+        updated.toMap(),
+        where: 'id = ?',
+        whereArgs: [invoiceId],
+      );
+      await txn.update(
+        'units',
+        {
+          'last_payment_date': paidDateOnly.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [existing.unitId],
+      );
+    });
     return updated;
   }
 

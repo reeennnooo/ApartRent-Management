@@ -1,8 +1,9 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/formatters.dart';
 import '../domain/apartment_unit.dart';
 import 'units_controller.dart';
@@ -28,6 +29,8 @@ class _UnitFormDialogState extends ConsumerState<UnitFormDialog> {
 
   late String _unitType;
   late UnitStatus _status;
+  DateTime? _paymentDueDate;
+  DateTime? _lastPaymentDate;
   bool _isSaving = false;
 
   bool get _isEdit => widget.existingUnit != null;
@@ -36,6 +39,7 @@ class _UnitFormDialogState extends ConsumerState<UnitFormDialog> {
   void initState() {
     super.initState();
     final u = widget.existingUnit;
+    final now = DateTime.now();
     _unitNumberCtrl = TextEditingController(text: u?.unitNumber ?? '');
     _towerCtrl = TextEditingController(text: u?.tower ?? 'Tower A');
     _floorCtrl = TextEditingController(text: u != null ? '${u.floor}' : '1');
@@ -47,6 +51,24 @@ class _UnitFormDialogState extends ConsumerState<UnitFormDialog> {
     _tenantEmailCtrl = TextEditingController(text: u?.tenantEmail ?? '');
     _unitType = u?.unitType ?? AppConstants.unitTypes.first;
     _status = u?.status ?? UnitStatus.occupied;
+    _paymentDueDate =
+        u?.paymentDueDate ??
+        DateTime(now.year, now.month, AppConstants.defaultDueDay);
+    _lastPaymentDate = u?.lastPaymentDate;
+
+    if (!_isEdit) {
+      _loadDefaultDueDay();
+    }
+  }
+
+  Future<void> _loadDefaultDueDay() async {
+    final settings = await ref.read(settingsRepositoryProvider).getSettings();
+    if (!mounted) return;
+    final now = DateTime.now();
+    final safeDay = settings.defaultDueDay.clamp(1, 28);
+    setState(() {
+      _paymentDueDate = DateTime(now.year, now.month, safeDay);
+    });
   }
 
   @override
@@ -59,6 +81,34 @@ class _UnitFormDialogState extends ConsumerState<UnitFormDialog> {
     _tenantPhoneCtrl.dispose();
     _tenantEmailCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDueDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      helpText: 'Pilih Tanggal, Bulan & Tahun Batas Pembayaran',
+      initialDate: _paymentDueDate ?? DateTime(now.year, now.month, 10),
+      firstDate: DateTime(2020, 1, 1),
+      lastDate: DateTime(2040, 12, 31),
+    );
+    if (picked != null) {
+      setState(() => _paymentDueDate = picked);
+    }
+  }
+
+  Future<void> _pickLastPaymentDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      helpText: 'Pilih Tanggal, Bulan & Tahun Pembayaran Penyewa',
+      initialDate: _lastPaymentDate ?? now,
+      firstDate: DateTime(2020, 1, 1),
+      lastDate: DateTime(2040, 12, 31),
+    );
+    if (picked != null) {
+      setState(() => _lastPaymentDate = picked);
+    }
   }
 
   Future<void> _submit() async {
@@ -79,6 +129,10 @@ class _UnitFormDialogState extends ConsumerState<UnitFormDialog> {
             tenantEmail: _tenantEmailCtrl.text,
             monthlyRent: AppFormatters.parseRupiahInput(_rentCtrl.text),
             status: _status,
+            paymentDueDate: _paymentDueDate,
+            lastPaymentDate: _status == UnitStatus.occupied
+                ? _lastPaymentDate
+                : null,
           );
       if (mounted) {
         Navigator.of(context).pop(true);
@@ -234,10 +288,126 @@ class _UnitFormDialogState extends ConsumerState<UnitFormDialog> {
                     setState(() => _status = set.first);
                   },
                 ),
+
+                // Payment Schedule & Tenant Payment Date (Day, Month, Year)
+                const SizedBox(height: 16),
+                const Divider(),
+                const SizedBox(height: 10),
+                const Text(
+                  'Petunjuk Tanggal Pembayaran (Tgl / Bln / Thn)',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppConstants.navyPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Material(
+                  color: AppConstants.softBackground,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: const BorderSide(color: AppConstants.borderColor),
+                  ),
+                  child: ListTile(
+                    dense: true,
+                    leading: const Icon(
+                      Icons.event_rounded,
+                      color: AppConstants.navyPrimary,
+                    ),
+                    title: const Text(
+                      'Batas Pembayaran Setiap Bulan',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppConstants.textSecondary,
+                      ),
+                    ),
+                    subtitle: Text(
+                      _paymentDueDate != null
+                          ? '${AppFormatters.fullDate(_paymentDueDate!)} (Rutin tgl ${_paymentDueDate!.day}/bulan)'
+                          : 'Belum diatur (ketuk untuk memilih)',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppConstants.navyHeader,
+                      ),
+                    ),
+                    trailing: const Icon(Icons.edit_calendar_rounded, size: 19),
+                    onTap: _pickDueDate,
+                  ),
+                ),
                 if (isOccupied) ...[
-                  const SizedBox(height: 16),
-                  const Divider(),
+                  const SizedBox(height: 8),
+                  Material(
+                    color: AppConstants.softBackground,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: const BorderSide(color: AppConstants.borderColor),
+                    ),
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(
+                        _lastPaymentDate != null
+                            ? Icons.check_circle_rounded
+                            : Icons.schedule_rounded,
+                        color: _lastPaymentDate != null
+                            ? AppConstants.statusPaid
+                            : AppConstants.statusPending,
+                      ),
+                      title: const Text(
+                        'Tanggal Pembayaran oleh Penyewa',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppConstants.textSecondary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        _lastPaymentDate != null
+                            ? AppFormatters.fullDate(_lastPaymentDate!)
+                            : 'Belum dibayar (ketuk untuk mencatat)',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _lastPaymentDate != null
+                              ? AppConstants.statusPaid
+                              : AppConstants.textPrimary,
+                        ),
+                      ),
+                      trailing: _lastPaymentDate != null
+                          ? IconButton(
+                              tooltip: 'Kosongkan tanggal bayar',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                setState(() => _lastPaymentDate = null);
+                              },
+                            )
+                          : const Icon(Icons.calendar_today_rounded, size: 18),
+                      onTap: _pickLastPaymentDate,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ActionChip(
+                      avatar: const Icon(Icons.today_rounded, size: 15),
+                      label: const Text('Isi Tanggal Bayar Hari Ini'),
+                      onPressed: () {
+                        final today = DateTime.now();
+                        setState(() {
+                          _lastPaymentDate = DateTime(
+                            today.year,
+                            today.month,
+                            today.day,
+                          );
+                        });
+                      },
+                    ),
+                  ),
                   const SizedBox(height: 12),
+                  const Divider(),
+                  const SizedBox(height: 10),
                   const Text(
                     'Data Penyewa & Kontak Penagihan',
                     style: TextStyle(

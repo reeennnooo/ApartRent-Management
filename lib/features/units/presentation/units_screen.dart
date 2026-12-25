@@ -1,12 +1,10 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
-import '../../../core/security/rbac_guard.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/status_badge.dart';
-import '../../auth/presentation/auth_controller.dart';
 import '../domain/apartment_unit.dart';
 import 'unit_form_dialog.dart';
 import 'units_controller.dart';
@@ -42,6 +40,37 @@ class _UnitsScreenState extends ConsumerState<UnitsScreen> {
           ),
         ),
       );
+    }
+  }
+
+  Future<void> _quickRecordPaymentDate(ApartmentUnit unit) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      helpText: 'Tanggal Pembayaran Unit ${unit.unitNumber}',
+      initialDate: unit.lastPaymentDate ?? now,
+      firstDate: DateTime(2020, 1, 1),
+      lastDate: DateTime(2040, 12, 31),
+    );
+    if (picked == null || !mounted) return;
+    try {
+      await ref
+          .read(unitsActionControllerProvider)
+          .updateTenantPaymentDate(unit: unit, paymentDate: picked);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Tanggal pembayaran unit ${unit.unitNumber} dicatat: ${AppFormatters.fullDate(picked)}.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -86,20 +115,16 @@ class _UnitsScreenState extends ConsumerState<UnitsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(currentUserProvider);
-    final canManageUnits = RbacGuard.canUser(user, AppPermission.manageUnits);
     final filter = ref.watch(unitsFilterProvider);
     final unitsAsync = ref.watch(unitsDataProvider);
 
     return Scaffold(
       backgroundColor: AppConstants.softBackground,
-      floatingActionButton: canManageUnits
-          ? FloatingActionButton.extended(
-              onPressed: () => _openUnitForm(),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Tambah Unit'),
-            )
-          : null,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openUnitForm(),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Tambah Unit'),
+      ),
       body: unitsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(
@@ -111,47 +136,12 @@ class _UnitsScreenState extends ConsumerState<UnitsScreen> {
         data: (data) {
           return Column(
             children: [
-              // Summary & Read-only RBAC Banner
+              // Summary & Filters Header
               Container(
                 color: AppConstants.surfaceWhite,
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 child: Column(
                   children: [
-                    if (!canManageUnits) ...[
-                      Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppConstants.softBackground,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppConstants.borderColor),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(
-                              Icons.lock_outline_rounded,
-                              size: 16,
-                              color: AppConstants.navyPrimary,
-                            ),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Mode Baca Saja (Staf Keuangan): Tambah & edit Master Unit khusus Admin.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppConstants.navyPrimary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
                     Row(
                       children: [
                         _MiniStatChip(
@@ -174,7 +164,6 @@ class _UnitsScreenState extends ConsumerState<UnitsScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    // Search + Tower + Floor + Status Filters
                     TextField(
                       controller: _searchController,
                       decoration: InputDecoration(
@@ -201,7 +190,6 @@ class _UnitsScreenState extends ConsumerState<UnitsScreen> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          // Tower dropdown pill
                           _FilterDropdown<String?>(
                             label: filter.tower ?? 'Semua Tower',
                             value: filter.tower,
@@ -228,7 +216,6 @@ class _UnitsScreenState extends ConsumerState<UnitsScreen> {
                             },
                           ),
                           const SizedBox(width: 8),
-                          // Floor dropdown pill
                           _FilterDropdown<int?>(
                             label: filter.floor != null
                                 ? 'Lantai ${filter.floor}'
@@ -297,31 +284,25 @@ class _UnitsScreenState extends ConsumerState<UnitsScreen> {
                             ? 'Belum Ada Data Unit'
                             : 'Tidak Ada Unit yang Cocok',
                         description: data.counts.total == 0
-                            ? (canManageUnits
-                                  ? 'Database dimulai kosong bersih. Tambahkan unit apartemen pertama Anda untuk mulai mengelola kontrak sewa.'
-                                  : 'Belum ada master unit yang ditambahkan oleh Admin.')
+                            ? 'Database dimulai kosong bersih. Tambahkan unit apartemen pertama Anda lengkap dengan batas tanggal pembayaran bulanan.'
                             : 'Coba ubah filter tower, lantai, status, atau kata kunci pencarian.',
-                        actionLabel: (data.counts.total == 0 && canManageUnits)
+                        actionLabel: data.counts.total == 0
                             ? 'Tambah Unit Pertama'
                             : null,
-                        onAction: (data.counts.total == 0 && canManageUnits)
+                        onAction: data.counts.total == 0
                             ? () => _openUnitForm()
                             : null,
                       )
                     : ListView.separated(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          14,
-                          16,
-                          canManageUnits ? 88 : 20,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 88),
                         itemCount: data.units.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final unit = data.units[index];
                           return _UnitCard(
                             unit: unit,
-                            canManage: canManageUnits,
+                            onRecordPaymentDate: () =>
+                                _quickRecordPaymentDate(unit),
                             onEdit: () => _openUnitForm(unit),
                             onDelete: () => _confirmDelete(unit),
                           );
@@ -425,18 +406,22 @@ class _FilterDropdown<T> extends StatelessWidget {
 class _UnitCard extends StatelessWidget {
   const _UnitCard({
     required this.unit,
-    required this.canManage,
+    required this.onRecordPaymentDate,
     required this.onEdit,
     required this.onDelete,
   });
 
   final ApartmentUnit unit;
-  final bool canManage;
+  final VoidCallback onRecordPaymentDate;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
+    final dueDate = unit.paymentDueDate;
+    final paidDate = unit.lastPaymentDate;
+    final paidDiff = unit.paidDaysDiffFromDue;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -512,6 +497,186 @@ class _UnitCard extends StatelessWidget {
                 ),
               ],
             ),
+
+            // Per-unit Monthly Due Date & Actual Tenant Payment Date Indicator Box
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: AppConstants.softBackground,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: unit.isOverdueUnpaid
+                      ? AppConstants.statusOverdue.withValues(alpha: 0.45)
+                      : AppConstants.borderColor,
+                ),
+              ),
+              child: Column(
+                children: [
+                  // 1. Batas Pembayaran Setiap Bulan (Tanggal, Bulan, Tahun)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        unit.isOverdueUnpaid
+                            ? Icons.event_busy_rounded
+                            : Icons.event_available_rounded,
+                        size: 17,
+                        color: unit.isOverdueUnpaid
+                            ? AppConstants.statusOverdue
+                            : AppConstants.navyPrimary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Batas Pembayaran Setiap Bulan',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppConstants.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              dueDate != null
+                                  ? AppFormatters.fullDate(dueDate)
+                                  : 'Belum diatur',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: unit.isOverdueUnpaid
+                                    ? AppConstants.statusOverdue
+                                    : AppConstants.navyHeader,
+                              ),
+                            ),
+                            if (dueDate != null)
+                              Text(
+                                'Jatuh tempo rutin setiap tanggal ${dueDate.day} tiap bulan',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: AppConstants.textSecondary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(height: 1),
+                  ),
+                  // 2. Tanggal Pembayaran Dilakukan oleh Penyewa (Tanggal, Bulan, Tahun)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        paidDate != null
+                            ? Icons.check_circle_rounded
+                            : Icons.schedule_rounded,
+                        size: 17,
+                        color: paidDate != null
+                            ? AppConstants.statusPaid
+                            : (unit.isOverdueUnpaid
+                                  ? AppConstants.statusOverdue
+                                  : AppConstants.statusPending),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Pembayaran Dilakukan Penyewa',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppConstants.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    paidDate != null
+                                        ? AppFormatters.fullDate(paidDate)
+                                        : (unit.isOccupied
+                                              ? 'Belum dibayar'
+                                              : '- (Unit kosong)'),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: paidDate != null
+                                          ? AppConstants.statusPaid
+                                          : (unit.isOverdueUnpaid
+                                                ? AppConstants.statusOverdue
+                                                : AppConstants.textSecondary),
+                                    ),
+                                  ),
+                                ),
+                                if (paidDiff != null)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          (paidDiff <= 0
+                                                  ? AppConstants.statusPaid
+                                                  : AppConstants.statusOverdue)
+                                              .withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      paidDiff <= 0
+                                          ? 'Tepat Waktu'
+                                          : 'Telat $paidDiff hari',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: paidDiff <= 0
+                                            ? AppConstants.statusPaid
+                                            : AppConstants.statusOverdue,
+                                      ),
+                                    ),
+                                  )
+                                else if (unit.isOverdueUnpaid)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppConstants.statusOverdue
+                                          .withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: const Text(
+                                      'Lewat Tempo',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppConstants.statusOverdue,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
             if (unit.isOccupied) ...[
               const SizedBox(height: 8),
               Container(
@@ -590,39 +755,50 @@ class _UnitCard extends StatelessWidget {
                 ),
               ),
             ],
-            if (canManage) ...[
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              children: [
+                if (unit.isOccupied)
                   OutlinedButton.icon(
-                    onPressed: onEdit,
-                    icon: const Icon(Icons.edit_outlined, size: 16),
-                    label: const Text('Edit'),
+                    onPressed: onRecordPaymentDate,
+                    icon: const Icon(Icons.event_note_rounded, size: 16),
+                    label: const Text('Catat Tgl Bayar'),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
+                        horizontal: 11,
                         vertical: 8,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: onDelete,
-                    icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                    label: const Text('Hapus'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppConstants.statusOverdue,
-                      side: const BorderSide(color: AppConstants.statusOverdue),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
+                OutlinedButton.icon(
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Edit'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
                     ),
                   ),
-                ],
-              ),
-            ],
+                ),
+                OutlinedButton.icon(
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                  label: const Text('Hapus'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppConstants.statusOverdue,
+                    side: const BorderSide(color: AppConstants.statusOverdue),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),

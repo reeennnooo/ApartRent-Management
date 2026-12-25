@@ -62,6 +62,13 @@ class AppFormatters {
     return '$day $month ${dt.year}';
   }
 
+  /// Formats date with complete day, full Indonesian month name, and 4-digit year (e.g. "10 Desember 2026").
+  static String fullDate(DateTime dt) {
+    final day = dt.day.toString().padLeft(2, '0');
+    final month = _monthsFull[dt.month - 1];
+    return '$day $month ${dt.year}';
+  }
+
   static String dateTime(DateTime dt) {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');

@@ -48,10 +48,10 @@ class AuthController extends StateNotifier<AuthState> {
       final repo = _ref.read(userRepositoryProvider);
       final users = await repo.getAllUsers();
       AppUser? refreshedCurrent;
-      if (state.currentUser != null) {
+      if (state.currentUser != null && users.isNotEmpty) {
         refreshedCurrent = users.firstWhere(
           (u) => u.id == state.currentUser!.id,
-          orElse: () => state.currentUser!,
+          orElse: () => users.first,
         );
       }
       state = state.copyWith(
@@ -62,7 +62,7 @@ class AuthController extends StateNotifier<AuthState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Gagal memuat daftar akun: $e',
+        errorMessage: 'Gagal memuat akun Admin: $e',
       );
     }
   }
@@ -78,7 +78,8 @@ class AuthController extends StateNotifier<AuthState> {
       if (user == null) {
         state = state.copyWith(
           isLoading: false,
-          errorMessage: 'Email atau PIN tidak cocok. PIN bawaan adalah 123456.',
+          errorMessage:
+              'Email atau PIN Admin tidak cocok. PIN bawaan adalah 123456.',
         );
         return false;
       }
@@ -90,7 +91,7 @@ class AuthController extends StateNotifier<AuthState> {
             action: 'LOGIN',
             entityType: 'auth',
             entityId: user.id,
-            details: 'Masuk sebagai ${user.role.label} (${user.email})',
+            details: 'Masuk sebagai Admin (${user.email})',
           );
       notifyDataChanged(_ref);
 
@@ -111,21 +112,18 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
-  /// Instant role/account switch for testing Admin vs Finance Staff RBAC.
-  Future<void> switchAccount(AppUser targetUser) async {
-    final previous = state.currentUser;
-    state = state.copyWith(currentUser: targetUser, clearError: true);
+  /// Quick sign-in for the single Admin account.
+  Future<void> quickLoginAdmin(AppUser admin) async {
+    state = state.copyWith(currentUser: admin, clearError: true);
 
     await _ref
         .read(auditLogRepositoryProvider)
         .record(
-          actor: targetUser,
-          action: previous == null ? 'QUICK_LOGIN' : 'SWITCH_ROLE',
+          actor: admin,
+          action: 'QUICK_LOGIN',
           entityType: 'auth',
-          entityId: targetUser.id,
-          details: previous == null
-              ? 'Login cepat sebagai ${targetUser.name} (${targetUser.role.label})'
-              : 'Beralih peran dari ${previous.name} (${previous.role.label}) ke ${targetUser.name} (${targetUser.role.label})',
+          entityId: admin.id,
+          details: 'Login cepat sebagai ${admin.name} (${admin.email})',
         );
     notifyDataChanged(_ref);
   }
@@ -140,7 +138,7 @@ class AuthController extends StateNotifier<AuthState> {
             action: 'LOGOUT',
             entityType: 'auth',
             entityId: current.id,
-            details: 'Keluar dari sesi ${current.role.label}',
+            details: 'Keluar dari sesi Admin',
           );
       notifyDataChanged(_ref);
     }

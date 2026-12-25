@@ -12,7 +12,8 @@ class SqliteUserRepository implements UserRepository {
     final db = await _appDatabase.database;
     final rows = await db.query(
       'users',
-      orderBy: "CASE WHEN role = 'admin' THEN 0 ELSE 1 END, id ASC",
+      where: "role = 'admin'",
+      orderBy: 'id ASC',
     );
     return rows.map(AppUser.fromMap).toList();
   }
@@ -22,7 +23,7 @@ class SqliteUserRepository implements UserRepository {
     final db = await _appDatabase.database;
     final rows = await db.query(
       'users',
-      where: 'id = ?',
+      where: "id = ? AND role = 'admin'",
       whereArgs: [id],
       limit: 1,
     );
@@ -38,7 +39,7 @@ class SqliteUserRepository implements UserRepository {
     final db = await _appDatabase.database;
     final rows = await db.query(
       'users',
-      where: 'LOWER(email) = LOWER(?) AND pin = ?',
+      where: "LOWER(email) = LOWER(?) AND pin = ? AND role = 'admin'",
       whereArgs: [email.trim(), pin.trim()],
       limit: 1,
     );

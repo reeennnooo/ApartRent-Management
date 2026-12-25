@@ -30,20 +30,8 @@ class UnauthorizedException implements Exception {
 class RbacGuard {
   RbacGuard._();
 
-  static const Set<AppPermission> _financeStaffPermissions = {
-    AppPermission.viewDashboard,
-    AppPermission.viewInvoices,
-    AppPermission.generateBulkInvoices,
-    AppPermission.sendInvoice,
-    AppPermission.showPaymentGateway,
-    AppPermission.viewHistory,
-    AppPermission.exportReceiptAndCsv,
-    AppPermission.viewUnits,
-  };
-
   static bool can(UserRole role, AppPermission permission) {
-    if (role == UserRole.admin) return true;
-    return _financeStaffPermissions.contains(permission);
+    return role == UserRole.admin;
   }
 
   static bool canUser(AppUser? user, AppPermission permission) {
@@ -54,7 +42,7 @@ class RbacGuard {
   static void ensure(AppUser? user, AppPermission permission) {
     if (!canUser(user, permission)) {
       throw const UnauthorizedException(
-        'Akses ditolak: fitur ini khusus untuk peran Admin.',
+        'Akses ditolak: silakan masuk sebagai Admin terlebih dahulu.',
       );
     }
   }

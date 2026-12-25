@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/providers/core_providers.dart';
 import '../../../core/security/rbac_guard.dart';
+import '../../../core/utils/formatters.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../domain/apartment_unit.dart';
 import '../domain/unit_repository.dart';
@@ -98,6 +99,8 @@ class UnitsActionController {
     required String tenantEmail,
     required int monthlyRent,
     required UnitStatus status,
+    DateTime? paymentDueDate,
+    DateTime? lastPaymentDate,
   }) async {
     final actor = _ref.read(currentUserProvider);
     RbacGuard.ensure(actor, AppPermission.manageUnits);
@@ -118,22 +121,46 @@ class UnitsActionController {
       throw Exception('Nomor unit "$normalizedUnitNumber" sudah terdaftar.');
     }
 
+    final isOccupied = status == UnitStatus.occupied;
+    final normalizedDue = paymentDueDate != null
+        ? DateTime(
+            paymentDueDate.year,
+            paymentDueDate.month,
+            paymentDueDate.day,
+          )
+        : null;
+    final normalizedPaid = (isOccupied && lastPaymentDate != null)
+        ? DateTime(
+            lastPaymentDate.year,
+            lastPaymentDate.month,
+            lastPaymentDate.day,
+          )
+        : null;
+
     final unit = ApartmentUnit(
       id: existing?.id ?? _uuid.v4(),
       unitNumber: normalizedUnitNumber,
       tower: normalizedTower,
       floor: floor,
       unitType: unitType,
-      tenantName: status == UnitStatus.occupied ? tenantName.trim() : '',
-      tenantPhone: status == UnitStatus.occupied ? tenantPhone.trim() : '',
-      tenantEmail: status == UnitStatus.occupied ? tenantEmail.trim() : '',
+      tenantName: isOccupied ? tenantName.trim() : '',
+      tenantPhone: isOccupied ? tenantPhone.trim() : '',
+      tenantEmail: isOccupied ? tenantEmail.trim() : '',
       monthlyRent: monthlyRent,
       status: status,
+      paymentDueDate: normalizedDue,
+      lastPaymentDate: normalizedPaid,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     );
 
     await repo.upsertUnit(unit);
+    final dueLabel = normalizedDue != null
+        ? ', Batas bayar ${AppFormatters.fullDate(normalizedDue)}'
+        : '';
+    final paidLabel = normalizedPaid != null
+        ? ', Tgl bayar ${AppFormatters.fullDate(normalizedPaid)}'
+        : '';
     await _ref
         .read(auditLogRepositoryProvider)
         .record(
@@ -142,7 +169,40 @@ class UnitsActionController {
           entityType: 'unit',
           entityId: unit.id,
           details:
-              '${existing == null ? 'Menambahkan' : 'Memperbarui'} unit ${unit.unitNumber} (${unit.tower}, Lt. ${unit.floor}, ${unit.unitType}, ${unit.status.label})',
+              '${existing == null ? 'Menambahkan' : 'Memperbarui'} unit ${unit.unitNumber} (${unit.tower}, Lt. ${unit.floor}, ${unit.unitType}, ${unit.status.label}$dueLabel$paidLabel)',
+        );
+    notifyDataChanged(_ref);
+  }
+
+  /// Quick helper to record or clear the tenant's actual payment date on a unit.
+  Future<void> updateTenantPaymentDate({
+    required ApartmentUnit unit,
+    required DateTime? paymentDate,
+  }) async {
+    final actor = _ref.read(currentUserProvider);
+    RbacGuard.ensure(actor, AppPermission.manageUnits);
+
+    final normalized = paymentDate != null
+        ? DateTime(paymentDate.year, paymentDate.month, paymentDate.day)
+        : null;
+
+    final updated = unit.copyWith(
+      lastPaymentDate: normalized,
+      clearLastPaymentDate: normalized == null,
+      updatedAt: DateTime.now(),
+    );
+
+    await _ref.read(unitRepositoryProvider).upsertUnit(updated);
+    await _ref
+        .read(auditLogRepositoryProvider)
+        .record(
+          actor: actor!,
+          action: 'UPDATE_UNIT_PAYMENT_DATE',
+          entityType: 'unit',
+          entityId: unit.id,
+          details: normalized != null
+              ? 'Mencatat tanggal bayar penyewa unit ${unit.unitNumber}: ${AppFormatters.fullDate(normalized)}'
+              : 'Mengosongkan tanggal bayar penyewa unit ${unit.unitNumber}',
         );
     notifyDataChanged(_ref);
   }

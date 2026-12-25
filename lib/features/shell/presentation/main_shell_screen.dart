@@ -252,8 +252,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                       ),
                       const SizedBox(width: 2),
                       const Icon(
-                        Icons.swap_horiz_rounded,
-                        size: 15,
+                        Icons.expand_more_rounded,
+                        size: 16,
                         color: Color(0xFFCBD5E1),
                       ),
                     ],

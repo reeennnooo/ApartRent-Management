@@ -126,7 +126,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Kontrol Akses Berbasis Peran (Admin & Staf Keuangan)',
+                                  'Akses Tunggal Admin — Kontrol Penuh Pengelolaan Apartemen',
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 12,
@@ -266,7 +266,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 18),
 
-                  // Quick Role Simulation List (1 Admin + 4 Finance Staff)
+                  // Quick Admin Login Card (Single Admin)
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
@@ -276,14 +276,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           const Row(
                             children: [
                               Icon(
-                                Icons.swap_horiz_rounded,
+                                Icons.admin_panel_settings_rounded,
                                 color: AppConstants.navyPrimary,
                                 size: 20,
                               ),
                               SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Simulasi / Masuk Cepat Peran',
+                                  'Masuk Cepat Admin',
                                   style: TextStyle(
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w700,
@@ -295,7 +295,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                           const SizedBox(height: 4),
                           const Text(
-                            'Ketuk akun di bawah untuk menguji hak akses Admin atau Staf Keuangan secara instan.',
+                            'Ketuk akun Admin di bawah ini untuk langsung masuk ke dasbor manajemen.',
                             style: TextStyle(
                               fontSize: 12,
                               color: AppConstants.textSecondary,
@@ -317,7 +317,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 user: user,
                                 onTap: () => ref
                                     .read(authControllerProvider.notifier)
-                                    .switchAccount(user),
+                                    .quickLoginAdmin(user),
                               ),
                             ),
                         ],
