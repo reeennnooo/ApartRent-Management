@@ -46,8 +46,15 @@ class AppDatabase {
           await db.execute('PRAGMA foreign_keys = ON');
         },
         onCreate: _onCreate,
+        onUpgrade: _onUpgrade,
       ),
     );
+  }
+
+  /// Preserves all existing SQLite tables and records across in-place APK updates.
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    // Future schema migrations go here using ALTER TABLE / CREATE TABLE IF NOT EXISTS
+    // so existing units, invoices, payments, settings, and audit logs are never lost.
   }
 
   Future<void> _onCreate(Database db, int version) async {

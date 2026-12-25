@@ -32,4 +32,12 @@ class AppConstants {
 
   static const List<String> unitTypes = ['Studio', '1BR', '2BR'];
   static const List<String> vaBanks = ['BCA', 'Mandiri', 'BNI', 'BRI'];
+
+  // GitHub Releases In-App Update Source
+  static const String githubOwner = 'reeennnooo';
+  static const String githubRepo = 'ApartRent-Management';
+  static const String githubReleasesLatestApiUrl =
+      'https://api.github.com/repos/$githubOwner/$githubRepo/releases/latest';
+  static const String githubReleasesPageUrl =
+      'https://github.com/$githubOwner/$githubRepo/releases';
 }

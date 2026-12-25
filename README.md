@@ -159,3 +159,17 @@ Hasil APK berada di: `build/app/outputs/flutter-apk/app-release.apk`.
    build/app/outputs/bundle/release/app-release.aab
    ```
 4. Unggah `app-release.aab` ke *Google Play Console → Testing / Production → Create new release*, lengkapi deskripsi aplikasi, kebijakan privasi, dan kirim untuk ditinjau.
+
+---
+
+## 4. Update Langsung Tanpa Uninstall & Notifikasi Update di Aplikasi
+
+Aplikasi dilengkapi sistem **In-App Update** berbasis **GitHub Releases** serta penandatanganan rilis permanen melalui **GitHub Actions Secrets** (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS`):
+
+- **Otomatis Mendeteksi Rilis Baru**: Saat aplikasi dibuka, `AppUpdateService` mengecek rilis terbaru di `reeennnooo/ApartRent-Management` secara senyap. Jika ditemukan versi lebih tinggi, muncul **Dialog Notifikasi Update**, **Banner Update** di atas layar, serta indikator titik pada ikon update di AppBar.
+- **Unduh & Pasang Langsung di HP**: Ketuk **Unduh & Pasang** untuk mengunduh berkas `.apk` dengan progres real-time dan langsung membuka installer Android melalui `AppUpdateFileProvider` (tanpa uninstall, seluruh data SQLite tetap aman).
+- **Cara Merilis Versi Baru di Masa Depan**:
+  1. Naikkan versi pada `pubspec.yaml` (mis. `version: 1.1.0+2` → `version: 1.2.0+3`).
+  2. `git commit` dan `git push origin main`.
+  3. GitHub Actions otomatis mengompilasi APK/AAB dengan Release Keystore yang sama dan memublikasikan rilis baru; seluruh perangkat terpasang otomatis menerima notifikasi update!
+

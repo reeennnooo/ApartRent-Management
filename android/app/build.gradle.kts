@@ -1,3 +1,4 @@
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -37,7 +38,12 @@ android {
             create("release") {
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                val rawStoreFile = keystoreProperties.getProperty("storeFile")
+                storeFile = if (File(rawStoreFile).isAbsolute) {
+                    File(rawStoreFile)
+                } else {
+                    rootProject.file(rawStoreFile)
+                }
                 storePassword = keystoreProperties.getProperty("storePassword")
             }
         }
@@ -60,6 +66,10 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    implementation("androidx.core:core:1.15.0")
 }
 
 flutter {

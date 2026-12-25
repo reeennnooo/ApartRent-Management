@@ -1,6 +1,7 @@
 import 'package:apartrent_management/app.dart';
 import 'package:apartrent_management/core/database/app_database.dart';
 import 'package:apartrent_management/core/providers/core_providers.dart';
+import 'package:apartrent_management/features/update/presentation/update_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -37,7 +38,10 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [appDatabaseProvider.overrideWithValue(inMemoryDb)],
+          overrides: [
+            appDatabaseProvider.overrideWithValue(inMemoryDb),
+            autoCheckUpdatesProvider.overrideWithValue(false),
+          ],
           child: const ApartRentApp(),
         ),
       );

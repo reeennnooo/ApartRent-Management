@@ -12,6 +12,7 @@ import '../../features/units/data/unit_repository_impl.dart';
 import '../../features/units/domain/unit_repository.dart';
 import '../database/app_database.dart';
 import '../network/api_client.dart';
+import '../services/app_update_service.dart';
 import '../services/csv_export_service.dart';
 import '../services/midtrans_service.dart';
 import '../services/midtrans_webhook_handler.dart';
@@ -68,6 +69,10 @@ final pdfReceiptServiceProvider = Provider<PdfReceiptService>(
 
 final csvExportServiceProvider = Provider<CsvExportService>(
   (ref) => const CsvExportService(),
+);
+
+final appUpdateServiceProvider = Provider<AppUpdateService>(
+  (ref) => AppUpdateService(ref.watch(apiClientProvider)),
 );
 
 /// Global data revision trigger to synchronize Dashboard, Invoices, History,

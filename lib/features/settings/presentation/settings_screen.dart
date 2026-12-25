@@ -7,6 +7,8 @@ import '../../../core/security/rbac_guard.dart';
 import '../../../core/utils/formatters.dart';
 import '../../auth/domain/app_user.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../update/presentation/update_controller.dart';
+import '../../update/presentation/update_dialog.dart';
 import '../domain/app_settings.dart';
 import '../domain/audit_log.dart';
 import 'account_edit_dialog.dart';
@@ -498,7 +500,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 14),
 
-              // 3. Danger Zone: Clear Data
+              // 3. App Version & In-App Update Card
+              _AppUpdateSettingsCard(),
+              const SizedBox(height: 14),
+
+              // 4. Danger Zone: Clear Data
               Card(
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -754,6 +760,153 @@ class _AuditLogTable extends StatelessWidget {
             ],
           );
         }).toList(),
+      ),
+    );
+  }
+}
+
+class _AppUpdateSettingsCard extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final updateState = ref.watch(updateControllerProvider);
+    final info = updateState.updateInfo;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.system_update_rounded,
+                  color: AppConstants.navyPrimary,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Pembaruan Aplikasi (Tanpa Uninstall)',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppConstants.navyHeader,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: updateState.hasUpdate
+                        ? AppConstants.statusPaid.withValues(alpha: 0.14)
+                        : AppConstants.softBackground,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: updateState.hasUpdate
+                          ? AppConstants.statusPaid.withValues(alpha: 0.45)
+                          : AppConstants.borderColor,
+                    ),
+                  ),
+                  child: Text(
+                    updateState.hasUpdate
+                        ? 'Update ${info!.tagName}'
+                        : updateState.formattedInstalledVersion,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: updateState.hasUpdate
+                          ? AppConstants.statusPaid
+                          : AppConstants.navyPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              updateState.message ??
+                  'Versi terpasang: ${updateState.formattedInstalledVersion}. Pembaruan dari GitHub Releases dapat diinstal langsung tanpa menghapus aplikasi atau data SQLite.',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppConstants.textSecondary,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: updateState.isChecking
+                        ? null
+                        : () async {
+                            if (updateState.hasUpdate) {
+                              await showDialog<void>(
+                                context: context,
+                                builder: (_) => const UpdateDialog(),
+                              );
+                              return;
+                            }
+                            final latest = await ref
+                                .read(updateControllerProvider.notifier)
+                                .checkForUpdate(silent: false);
+                            if (!context.mounted) return;
+                            if (latest != null && latest.hasUpdate) {
+                              ref
+                                  .read(updateControllerProvider.notifier)
+                                  .markAutoDialogShown();
+                              await showDialog<void>(
+                                context: context,
+                                builder: (_) => const UpdateDialog(),
+                              );
+                            } else {
+                              final msg =
+                                  ref.read(updateControllerProvider).message ??
+                                  'Aplikasi sudah menggunakan versi terbaru.';
+                              ScaffoldMessenger.of(context)
+                                  .showSnackBar(SnackBar(content: Text(msg)));
+                            }
+                          },
+                    icon: updateState.isChecking
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            updateState.hasUpdate
+                                ? Icons.download_rounded
+                                : Icons.refresh_rounded,
+                            size: 18,
+                          ),
+                    label: Text(
+                      updateState.hasUpdate
+                          ? 'Update ke ${info!.tagName}'
+                          : 'Cek Pembaruan Sekarang',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    ref
+                        .read(updateControllerProvider.notifier)
+                        .openReleaseInBrowser();
+                  },
+                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                  label: const Text('Releases'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

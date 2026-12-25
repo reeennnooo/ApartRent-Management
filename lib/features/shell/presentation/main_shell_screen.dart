@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/security/rbac_guard.dart';
@@ -10,6 +10,9 @@ import '../../history/presentation/history_screen.dart';
 import '../../invoices/presentation/invoices_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../../units/presentation/units_screen.dart';
+import '../../update/presentation/update_banner.dart';
+import '../../update/presentation/update_controller.dart';
+import '../../update/presentation/update_dialog.dart';
 
 class _ShellTabSpec {
   const _ShellTabSpec({
@@ -37,6 +40,19 @@ class MainShellScreen extends ConsumerStatefulWidget {
 class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   int _selectedIndex = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(autoCheckUpdatesProvider)) {
+        ref
+            .read(updateControllerProvider.notifier)
+            .checkForUpdate(silent: true);
+      }
+    });
+  }
+
   void _openRoleSwitcher() {
     showModalBottomSheet<void>(
       context: context,
@@ -45,9 +61,51 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     );
   }
 
+  Future<void> _openUpdateDialog() async {
+    final updateState = ref.read(updateControllerProvider);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !updateState.isDownloading,
+      builder: (_) => const UpdateDialog(),
+    );
+  }
+
+  Future<void> _handleAppBarUpdateTap() async {
+    final current = ref.read(updateControllerProvider);
+    if (current.hasUpdate) {
+      await _openUpdateDialog();
+      return;
+    }
+
+    final info = await ref
+        .read(updateControllerProvider.notifier)
+        .checkForUpdate(silent: false);
+    if (!mounted) return;
+    if (info != null && info.hasUpdate) {
+      ref.read(updateControllerProvider.notifier).markAutoDialogShown();
+      await _openUpdateDialog();
+    } else {
+      final msg =
+          ref.read(updateControllerProvider).message ??
+          'Aplikasi sudah menggunakan versi terbaru.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Automatically show update notification dialog once when a new release is detected
+    ref.listen<AppUpdateState>(updateControllerProvider, (previous, next) {
+      if (next.hasUpdate && !next.hasShownAutoDialog) {
+        ref.read(updateControllerProvider.notifier).markAutoDialogShown();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openUpdateDialog();
+        });
+      }
+    });
+
     final user = ref.watch(currentUserProvider);
+    final updateState = ref.watch(updateControllerProvider);
     final canOpenSettings = RbacGuard.canUser(
       user,
       AppPermission.accessSettings,
@@ -112,6 +170,45 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: updateState.hasUpdate
+                ? 'Update ${updateState.updateInfo!.tagName} tersedia'
+                : 'Cek Pembaruan Aplikasi',
+            onPressed: updateState.isChecking ? null : _handleAppBarUpdateTap,
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (updateState.isChecking)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                else
+                  const Icon(Icons.system_update_rounded, size: 22),
+                if (updateState.hasUpdate)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: AppConstants.statusPaid,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppConstants.navyHeader,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
           if (user != null)
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -166,9 +263,16 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
             ),
         ],
       ),
-      body: IndexedStack(
-        index: effectiveIndex,
-        children: tabs.map((t) => t.page).toList(),
+      body: Column(
+        children: [
+          const UpdateNotificationBanner(),
+          Expanded(
+            child: IndexedStack(
+              index: effectiveIndex,
+              children: tabs.map((t) => t.page).toList(),
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: effectiveIndex,
