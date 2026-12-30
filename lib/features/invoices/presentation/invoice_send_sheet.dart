@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../settings/domain/app_settings.dart';
+import '../../settings/presentation/settings_controller.dart';
 import '../domain/invoice.dart';
 import 'invoices_controller.dart';
 
@@ -23,9 +25,14 @@ class _InvoiceSendSheetState extends ConsumerState<InvoiceSendSheet> {
   @override
   void initState() {
     super.initState();
+    final settings =
+        ref.read(appSettingsProvider).valueOrNull ?? AppSettings.defaults();
     final initialText = ref
         .read(notificationServiceProvider)
-        .buildInvoiceMessage(widget.invoice);
+        .buildInvoiceMessage(
+          widget.invoice,
+          companyName: settings.effectiveCompanyName,
+        );
     _messageController = TextEditingController(text: initialText);
   }
 

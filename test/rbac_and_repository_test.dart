@@ -60,9 +60,11 @@ void main() {
     });
 
     test('migrates v1 database cleanly to v2: deletes finance_staff, keeps Admin & units, adds payment dates', () async {
-      final tempDir = await Directory.systemTemp.createTemp(
-        'apartrent_mig_test_',
-      );
+      final shmDir = Directory('/dev/shm');
+      final baseTempDir = Platform.isLinux && await shmDir.exists()
+          ? shmDir
+          : Directory.systemTemp;
+      final tempDir = await baseTempDir.createTemp('apartrent_mig_test_');
       final dbPath = p.join(tempDir.path, 'legacy_v1.db');
       addTearDown(() async {
         if (await tempDir.exists()) {

@@ -42,6 +42,13 @@ class SettingsActionController {
           .read(apiClientProvider)
           .configure(baseUrl: updated.apiBaseUrl.trim());
     }
+    await _ref
+        .read(autoWaReminderServiceProvider)
+        .syncNativeBackgroundScheduler(updated);
+
+    final autoWaStatus = updated.autoWaEnabled
+        ? 'Aktif (H-${updated.autoWaDaysBefore}, ${updated.waGatewayProvider.label})'
+        : 'Nonaktif';
 
     await _ref
         .read(auditLogRepositoryProvider)
@@ -51,7 +58,7 @@ class SettingsActionController {
           entityType: 'settings',
           entityId: '1',
           details:
-              'Memperbarui pengaturan: Mode Midtrans ${updated.midtransModeLabel}, Denda default Rp ${updated.defaultLateFee}, Jatuh tempo tgl ${updated.defaultDueDay}.',
+              'Memperbarui pengaturan: Mode Midtrans ${updated.midtransModeLabel}, Denda default Rp ${updated.defaultLateFee}, Jatuh tempo tgl ${updated.defaultDueDay}, Tagih WA Otomatis $autoWaStatus (${updated.effectiveCompanyName}).',
         );
     notifyDataChanged(_ref);
   }

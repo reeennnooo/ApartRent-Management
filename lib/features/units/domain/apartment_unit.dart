@@ -29,6 +29,7 @@ class ApartmentUnit {
     required this.status,
     this.paymentDueDate,
     this.lastPaymentDate,
+    this.lastAutoWaDueDate,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -49,6 +50,9 @@ class ApartmentUnit {
 
   /// Full date (day, month, year) when payment was made by the tenant.
   final DateTime? lastPaymentDate;
+
+  /// ISO date (YYYY-MM-DD) of the due date cycle for which H-2 WA reminder was already dispatched.
+  final String? lastAutoWaDueDate;
 
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -103,6 +107,7 @@ class ApartmentUnit {
     bool clearPaymentDueDate = false,
     DateTime? lastPaymentDate,
     bool clearLastPaymentDate = false,
+    String? lastAutoWaDueDate,
     DateTime? updatedAt,
   }) {
     return ApartmentUnit(
@@ -122,6 +127,7 @@ class ApartmentUnit {
       lastPaymentDate: clearLastPaymentDate
           ? null
           : (lastPaymentDate ?? this.lastPaymentDate),
+      lastAutoWaDueDate: lastAutoWaDueDate ?? this.lastAutoWaDueDate,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -141,6 +147,7 @@ class ApartmentUnit {
       'status': status.dbValue,
       'payment_due_date': paymentDueDate?.toIso8601String(),
       'last_payment_date': lastPaymentDate?.toIso8601String(),
+      'last_auto_wa_due_date': lastAutoWaDueDate,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
     };
@@ -166,6 +173,7 @@ class ApartmentUnit {
       lastPaymentDate: paidRaw != null && paidRaw.isNotEmpty
           ? DateTime.tryParse(paidRaw)
           : null,
+      lastAutoWaDueDate: map['last_auto_wa_due_date'] as String?,
       createdAt:
           DateTime.tryParse((map['created_at'] as String?) ?? '') ??
           DateTime.now(),

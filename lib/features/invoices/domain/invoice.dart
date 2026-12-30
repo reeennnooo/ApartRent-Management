@@ -44,6 +44,7 @@ class Invoice {
     this.paidAt,
     this.lastSentAt,
     this.lastSentChannel,
+    this.autoWaRemindedAt,
     this.notes,
     required this.createdAt,
     required this.updatedAt,
@@ -83,6 +84,7 @@ class Invoice {
   final DateTime? paidAt;
   final DateTime? lastSentAt;
   final String? lastSentChannel;
+  final DateTime? autoWaRemindedAt;
   final String? notes;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -125,6 +127,7 @@ class Invoice {
     DateTime? paidAt,
     DateTime? lastSentAt,
     String? lastSentChannel,
+    DateTime? autoWaRemindedAt,
     String? notes,
     DateTime? updatedAt,
   }) {
@@ -158,6 +161,7 @@ class Invoice {
       paidAt: paidAt ?? this.paidAt,
       lastSentAt: lastSentAt ?? this.lastSentAt,
       lastSentChannel: lastSentChannel ?? this.lastSentChannel,
+      autoWaRemindedAt: autoWaRemindedAt ?? this.autoWaRemindedAt,
       notes: notes ?? this.notes,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -192,6 +196,7 @@ class Invoice {
       'paid_at': paidAt?.toIso8601String(),
       'last_sent_at': lastSentAt?.toIso8601String(),
       'last_sent_channel': lastSentChannel,
+      'auto_wa_reminded_at': autoWaRemindedAt?.toIso8601String(),
       'notes': notes,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
@@ -234,6 +239,9 @@ class Invoice {
           ? DateTime.tryParse(map['last_sent_at']! as String)
           : null,
       lastSentChannel: map['last_sent_channel'] as String?,
+      autoWaRemindedAt: map['auto_wa_reminded_at'] != null
+          ? DateTime.tryParse(map['auto_wa_reminded_at']! as String)
+          : null,
       notes: map['notes'] as String?,
       createdAt:
           DateTime.tryParse((map['created_at'] as String?) ?? '') ??

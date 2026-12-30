@@ -13,6 +13,7 @@ import '../../features/units/domain/unit_repository.dart';
 import '../database/app_database.dart';
 import '../network/api_client.dart';
 import '../services/app_update_service.dart';
+import '../services/auto_wa_reminder_service.dart';
 import '../services/csv_export_service.dart';
 import '../services/midtrans_service.dart';
 import '../services/midtrans_webhook_handler.dart';
@@ -73,6 +74,14 @@ final csvExportServiceProvider = Provider<CsvExportService>(
 
 final appUpdateServiceProvider = Provider<AppUpdateService>(
   (ref) => AppUpdateService(ref.watch(apiClientProvider)),
+);
+
+final autoWaReminderServiceProvider = Provider<AutoWaReminderService>(
+  (ref) => AutoWaReminderService(
+    appDatabase: ref.watch(appDatabaseProvider),
+    notificationService: ref.watch(notificationServiceProvider),
+    auditLogRepository: ref.watch(auditLogRepositoryProvider),
+  ),
 );
 
 /// Global data revision trigger to synchronize Dashboard, Invoices, History,

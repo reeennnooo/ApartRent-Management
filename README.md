@@ -19,10 +19,17 @@ Aplikasi Android manajemen sewa apartemen bulanan (skala **100–300 unit**) yan
 
 3. **5 Tab Navigasi Utama**
    - **Dasbor**: 4 kartu KPI (Okupansi Unit, Total Tagihan Bulan Ini, Total Lunas & % koleksi, Belum Terbayar), grafik batang pemasukan 6 bulan terakhir, diagram proporsi kanal QRIS vs VA, dan daftar tagihan jatuh tempo terdekat.
-   - **Tagihan**: Sewa bulanan saja (**Sewa Pokok + Denda Keterlambatan opsional**, tanpa IPL/utilitas), filter Periode (`YYYY-MM`), Tower, Status, pencarian teks, **paginasi 25 baris/halaman**, tombol **Generate Massal**, **Kirim (WA/Email)**, dan **QRIS / VA**.
+   - **Tagihan**: Sewa bulanan saja (**Sewa Pokok + Denda Keterlambatan opsional**, tanpa IPL/utilitas), filter Periode (`YYYY-MM`), Tower, Status, pencarian teks, **paginasi 25 baris/halaman**, tombol **Generate Massal**, **WA H-2**, **Kirim (WA/Email)**, dan **QRIS / VA**.
    - **Riwayat & Rekonsiliasi**: Daftar transaksi lunas lengkap dengan No. Kuitansi, ID Transaksi Midtrans, waktu lunas, kanal bayar, cetak/simpan **Kuitansi PDF**, serta **Ekspor CSV**.
    - **Master Unit & Kontrak**: Daftar unit per tower/lantai dengan field lengkap (`Nomor Unit`, `Tower`, `Lantai`, `Tipe Studio/1BR/2BR`, `Nama Penyewa`, `No. HP/WA`, `Email`, `Tarif Sewa Bulanan`, `Status Terisi/Kosong`) serta petunjuk **Tanggal, Bulan, dan Tahun batas pembayaran bulanan** dan **Tanggal, Bulan, dan Tahun saat pembayaran dilakukan penyewa** (sinkron otomatis saat tagihan lunas + tombol cepat *Catat Tgl Bayar*).
-   - **Pengaturan & Audit Log**: Konfigurasi Midtrans (`Server Key`, `Client Key`, `Webhook URL`, Mode Sandbox/Produksi), nominal denda & tanggal jatuh tempo default, Manajemen Akun Admin, cek pembaruan aplikasi, tombol **Kosongkan Data Operasional**, dan tabel **Audit Log Aktivitas**.
+   - **Pengaturan & Audit Log**: Konfigurasi **Tagih Otomatis WhatsApp H-2**, Midtrans (`Server Key`, `Client Key`, `Webhook URL`, Mode Sandbox/Produksi), nominal denda & tanggal jatuh tempo default, Manajemen Akun Admin, cek pembaruan aplikasi, tombol **Kosongkan Data Operasional**, dan tabel **Audit Log Aktivitas**.
+
+4. **Tagih Otomatis WhatsApp H-2 Jatuh Tempo (`PT Sahabat Sakinah Amanah`)**
+   - Sistem penjadwalan latar belakang Android (`WaReminderJobService` berbasis `JobScheduler`) memeriksa secara berkala tagihan yang belum lunas maupun unit terisi yang jatuh tempo tepat **2 hari lagi (H-2)**.
+   - Pesan otomatis tersusun rapi & sopan: diawali salam dari **PT Sahabat Sakinah Amanah**, menjelaskan seluruh rincian data sewa/unit (No. Tagihan, Unit/Tower/Lantai, Nama Penyewa, Periode, Sewa Pokok, Denda, Total, Batas Bayar lengkap, serta No. VA bila tersedia), dan diakhiri ucapan terima kasih.
+   - Mendukung 2 mode di tab **Pengaturan**:
+     - **WhatsApp HP (Otomatis Antrean + Notifikasi)**: menampilkan notifikasi Android & banner di aplikasi sehingga Admin dapat mengirim seluruh antrean H-2 dalam 1 ketuk langsung ke aplikasi WhatsApp tanpa biaya gateway.
+     - **Fonnte API / Custom WA Business REST API**: mengirim pesan WhatsApp ke nomor penyewa secara **otomatis penuh di latar belakang** tanpa perlu membuka aplikasi, lengkap dengan pencegahan duplikat dan catatan Audit Log.
 
 ---
 

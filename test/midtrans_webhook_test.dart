@@ -114,6 +114,11 @@ void main() {
       expect(waUri.host, 'wa.me');
       expect(waUri.path, '/6281234567890');
       expect(waUri.queryParameters['text'], contains('A-1205'));
+      expect(
+        waUri.queryParameters['text'],
+        contains('PT Sahabat Sakinah Amanah'),
+      );
+      expect(waUri.queryParameters['text'], contains('terima kasih'));
 
       final emailUri = notification.buildEmailUri(invoice);
       expect(emailUri.scheme, 'mailto');

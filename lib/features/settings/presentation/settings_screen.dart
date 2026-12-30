@@ -7,6 +7,7 @@ import '../../../core/security/rbac_guard.dart';
 import '../../../core/utils/formatters.dart';
 import '../../auth/domain/app_user.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../invoices/presentation/wa_h2_queue_sheet.dart';
 import '../../update/presentation/update_controller.dart';
 import '../../update/presentation/update_dialog.dart';
 import '../domain/app_settings.dart';
@@ -30,8 +31,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _dueDayCtrl = TextEditingController();
   final _auditSearchCtrl = TextEditingController();
 
+  // Auto WhatsApp H-2 Controllers
+  final _waCompanyNameCtrl = TextEditingController();
+  final _waDaysBeforeCtrl = TextEditingController();
+  final _waSendHourCtrl = TextEditingController();
+  final _waGatewayUrlCtrl = TextEditingController();
+  final _waGatewayTokenCtrl = TextEditingController();
+
   bool _isProduction = false;
   bool _obscureServerKey = true;
+  bool _autoWaEnabled = true;
+  WaGatewayProvider _waGatewayProvider = WaGatewayProvider.waLink;
+  bool _obscureWaToken = true;
   bool _initializedForm = false;
   bool _isSaving = false;
 
@@ -44,6 +55,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _lateFeeCtrl.dispose();
     _dueDayCtrl.dispose();
     _auditSearchCtrl.dispose();
+    _waCompanyNameCtrl.dispose();
+    _waDaysBeforeCtrl.dispose();
+    _waSendHourCtrl.dispose();
+    _waGatewayUrlCtrl.dispose();
+    _waGatewayTokenCtrl.dispose();
     super.dispose();
   }
 
@@ -56,7 +72,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _lateFeeCtrl.text = '${settings.defaultLateFee}';
     _dueDayCtrl.text = '${settings.defaultDueDay}';
     _isProduction = settings.midtransIsProduction;
+
+    _autoWaEnabled = settings.autoWaEnabled;
+    _waCompanyNameCtrl.text = settings.effectiveCompanyName;
+    _waDaysBeforeCtrl.text = '${settings.autoWaDaysBefore}';
+    _waSendHourCtrl.text = '${settings.autoWaSendHour}';
+    _waGatewayProvider = settings.waGatewayProvider;
+    _waGatewayUrlCtrl.text = settings.waGatewayUrl;
+    _waGatewayTokenCtrl.text = settings.waGatewayToken;
+
     _initializedForm = true;
+  }
+
+  Future<void> _openWaH2Queue() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const WaH2ReminderQueueSheet(),
+    );
   }
 
   Future<void> _saveSettings(AppSettings current) async {
@@ -64,6 +97,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 10).clamp(1, 28);
       final lateFee = AppFormatters.parseRupiahInput(_lateFeeCtrl.text);
+      final waDaysBefore =
+          (int.tryParse(_waDaysBeforeCtrl.text.trim()) ??
+                  AppConstants.defaultAutoWaDaysBefore)
+              .clamp(1, 14);
+      final waSendHour =
+          (int.tryParse(_waSendHourCtrl.text.trim()) ??
+                  AppConstants.defaultAutoWaSendHour)
+              .clamp(0, 23);
+      final waCompanyName = _waCompanyNameCtrl.text.trim().isNotEmpty
+          ? _waCompanyNameCtrl.text.trim()
+          : AppConstants.defaultCompanyName;
+
       final updated = current.copyWith(
         midtransServerKey: _serverKeyCtrl.text.trim(),
         midtransClientKey: _clientKeyCtrl.text.trim(),
@@ -72,6 +117,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         defaultLateFee: lateFee,
         defaultDueDay: dueDay,
         apiBaseUrl: _apiBaseUrlCtrl.text.trim(),
+        autoWaEnabled: _autoWaEnabled,
+        autoWaDaysBefore: waDaysBefore,
+        autoWaSendHour: waSendHour,
+        autoWaCompanyName: waCompanyName,
+        waGatewayProvider: _waGatewayProvider,
+        waGatewayUrl: _waGatewayUrlCtrl.text.trim(),
+        waGatewayToken: _waGatewayTokenCtrl.text.trim(),
         updatedAt: DateTime.now(),
       );
       await ref.read(settingsActionControllerProvider).saveSettings(updated);
@@ -79,7 +131,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Pengaturan Midtrans & denda default berhasil disimpan.',
+              'Konfigurasi Tagih WA H-2, Midtrans & denda default berhasil disimpan.',
             ),
           ),
         );
@@ -215,7 +267,262 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
             children: [
-              // 1. Midtrans & Billing Configuration Card
+              // 1. Auto WhatsApp H-2 Billing Configuration Card
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: AppConstants.statusPaid.withValues(
+                                alpha: 0.14,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.chat_rounded,
+                              color: AppConstants.statusPaid,
+                              size: 19,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Tagih Otomatis WhatsApp (H-2)',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppConstants.navyHeader,
+                                  ),
+                                ),
+                                Text(
+                                  'Pengingat sopan dari PT Sahabat Sakinah Amanah 2 hari sebelum jatuh tempo',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppConstants.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Material(
+                        color: AppConstants.softBackground,
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: const BorderSide(
+                            color: AppConstants.borderColor,
+                          ),
+                        ),
+                        child: SwitchListTile.adaptive(
+                          dense: true,
+                          value: _autoWaEnabled,
+                          activeThumbColor: AppConstants.statusPaid,
+                          title: const Text(
+                            'Aktifkan Tagih WA Otomatis',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Pengecekan otomatis setiap hari di latar belakang Android',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                          onChanged: (val) {
+                            setState(() => _autoWaEnabled = val);
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _waCompanyNameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Nama Perusahaan Pengirim Salam',
+                          hintText: AppConstants.defaultCompanyName,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _waDaysBeforeCtrl,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Hari Sebelum Tempo',
+                                prefixText: 'H-',
+                                hintText: '2',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _waSendHourCtrl,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Jam Kirim (0–23)',
+                                suffixText: ':00',
+                                hintText: '9',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Mode Pengiriman WhatsApp',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppConstants.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: AppConstants.softBackground,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppConstants.borderColor),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<WaGatewayProvider>(
+                            value: _waGatewayProvider,
+                            isExpanded: true,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppConstants.textPrimary,
+                            ),
+                            items: WaGatewayProvider.values
+                                .map(
+                                  (provider) =>
+                                      DropdownMenuItem<WaGatewayProvider>(
+                                        value: provider,
+                                        child: Text(provider.label),
+                                      ),
+                                )
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() => _waGatewayProvider = val);
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                      if (_waGatewayProvider != WaGatewayProvider.waLink) ...[
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _waGatewayUrlCtrl,
+                          decoration: InputDecoration(
+                            labelText:
+                                _waGatewayProvider == WaGatewayProvider.fonnte
+                                ? 'Endpoint Fonnte (opsional)'
+                                : 'URL Webhook / WA Business API',
+                            hintText:
+                                _waGatewayProvider == WaGatewayProvider.fonnte
+                                ? 'https://api.fonnte.com/send'
+                                : 'https://api.domain-anda.com/wa/send',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _waGatewayTokenCtrl,
+                          obscureText: _obscureWaToken,
+                          decoration: InputDecoration(
+                            labelText:
+                                _waGatewayProvider == WaGatewayProvider.fonnte
+                                ? 'Token API Fonnte'
+                                : 'Bearer Token / API Key (opsional)',
+                            hintText:
+                                _waGatewayProvider == WaGatewayProvider.fonnte
+                                ? 'Masukkan token perangkat Fonnte'
+                                : 'Masukkan token otorisasi API',
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscureWaToken
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                size: 19,
+                              ),
+                              onPressed: () {
+                                setState(
+                                  () => _obscureWaToken = !_obscureWaToken,
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Mode WhatsApp HP akan menampilkan notifikasi otomatis tepat H-2 jatuh tempo agar Anda cukup 1 ketuk untuk mengirim pesan sopan ke WA penyewa. Pilih Fonnte API atau Custom API bila ingin kirim otomatis penuh di latar belakang tanpa membuka aplikasi.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppConstants.textSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: _isSaving
+                                ? null
+                                : () => _saveSettings(settings),
+                            icon: _isSaving
+                                ? const SizedBox(
+                                    width: 15,
+                                    height: 15,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.save_rounded, size: 18),
+                            label: const Text('Simpan Konfigurasi'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _openWaH2Queue,
+                            icon: const Icon(
+                              Icons.preview_rounded,
+                              size: 18,
+                              color: AppConstants.statusPaid,
+                            ),
+                            label: const Text('Antrean & Pratinjau WA H-2'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // 2. Midtrans & Billing Configuration Card
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),

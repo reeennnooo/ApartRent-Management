@@ -121,8 +121,9 @@ jobs:
           Rilis **ApartRent Management ${TAG}** (Build ${VERSION_CODE} • Android API 36).
 
           ### Pembaruan & Fitur Utama
-          - **Akun Tunggal 1 Admin**: Seluruh akun Staf Keuangan telah dihapus dan disederhanakan menjadi 1 akun Admin penuh (termasuk migrasi otomatis SQLite v2 tanpa menghapus data unit/tagihan).
-          - **Petunjuk Tanggal Pembayaran di Setiap Unit**: Menampilkan lengkap **Tanggal, Bulan, dan Tahun batas pembayaran bulanan** serta **Tanggal, Bulan, dan Tahun pembayaran dilakukan oleh penyewa** (sinkron otomatis saat tagihan dilunasi + tombol cepat *Catat Tgl Bayar*).
+          - **Tagih Otomatis WhatsApp H-2 Jatuh Tempo (PT Sahabat Sakinah Amanah)**: Sistem otomatis mendeteksi tagihan & unit penyewa yang akan jatuh tempo **2 hari lagi (H-2)** di latar belakang Android (\`JobScheduler\`), menyusun pesan sopan yang diawali salam dari **PT Sahabat Sakinah Amanah**, merinci data tagihan/unit secara lengkap, dan diakhiri ucapan terima kasih. Mendukung **Mode WhatsApp HP** (notifikasi + antrean kirim 1 ketuk) serta **Mode Kirim Otomatis Penuh** via **Fonnte API / Custom WA Business API** (termasuk migrasi aman SQLite v3 tanpa menghapus data).
+          - **Akun Tunggal 1 Admin**: 1 akun Admin penuh untuk seluruh manajemen apartemen.
+          - **Petunjuk Tanggal Pembayaran di Setiap Unit**: Menampilkan lengkap **Tanggal, Bulan, dan Tahun batas pembayaran bulanan** serta **Tanggal, Bulan, dan Tahun pembayaran dilakukan oleh penyewa**.
           - **Update Langsung Tanpa Uninstall & Notifikasi Update**: APK & AAB ditandatangani dengan Release Keystore permanen + notifikasi update otomatis dari GitHub Releases.
           - **Manajemen Sewa Apartemen Lengkap**: Tema Navy & Putih (font Inter), 5 Tab (Dasbor, Tagihan paginasi 25/hal & Generate Massal, Riwayat PDF/CSV, Master Unit, Pengaturan & Audit Log), Midtrans QRIS Dinamis 15 menit & VA (BCA, Mandiri, BNI, BRI), serta kirim WA/Email.
 

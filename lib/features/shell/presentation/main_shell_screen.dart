@@ -2,12 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/providers/core_providers.dart';
 import '../../../core/security/rbac_guard.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../auth/presentation/role_switcher_sheet.dart';
 import '../../dashboard/presentation/dashboard_screen.dart';
 import '../../history/presentation/history_screen.dart';
+import '../../invoices/presentation/auto_wa_reminder_controller.dart';
 import '../../invoices/presentation/invoices_screen.dart';
+import '../../invoices/presentation/wa_h2_banner.dart';
+import '../../invoices/presentation/wa_h2_queue_sheet.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../../units/presentation/units_screen.dart';
 import '../../update/presentation/update_banner.dart';
@@ -43,14 +47,31 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       if (ref.read(autoCheckUpdatesProvider)) {
         ref
             .read(updateControllerProvider.notifier)
             .checkForUpdate(silent: true);
       }
+      if (ref.read(autoRunWaCheckOnStartupProvider)) {
+        ref.read(autoWaReminderControllerProvider).syncAndRunStartupCheck();
+      }
+      final shouldOpenWaQueue = await ref
+          .read(autoWaReminderServiceProvider)
+          .consumeOpenWaQueueIntent();
+      if (shouldOpenWaQueue && mounted) {
+        await _openWaH2Queue();
+      }
     });
+  }
+
+  Future<void> _openWaH2Queue() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const WaH2ReminderQueueSheet(),
+    );
   }
 
   void _openRoleSwitcher() {
@@ -266,6 +287,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       body: Column(
         children: [
           const UpdateNotificationBanner(),
+          const WaH2NotificationBanner(),
           Expanded(
             child: IndexedStack(
               index: effectiveIndex,

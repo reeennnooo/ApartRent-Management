@@ -9,11 +9,13 @@ import '../../../core/widgets/status_badge.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../domain/invoice.dart';
 import '../domain/invoice_repository.dart';
+import 'auto_wa_reminder_controller.dart';
 import 'bulk_generate_dialog.dart';
 import 'invoice_payment_sheet.dart';
 import 'invoice_revise_dialog.dart';
 import 'invoice_send_sheet.dart';
 import 'invoices_controller.dart';
+import 'wa_h2_queue_sheet.dart';
 
 class InvoicesScreen extends ConsumerStatefulWidget {
   const InvoicesScreen({super.key});
@@ -62,6 +64,14 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
         ? 'Belum ada unit berstatus Terisi di Master Unit.'
         : 'Generate selesai (${result.period}): ${result.createdCount} tagihan baru dibuat, ${result.skippedCount} sudah ada.';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _openWaH2Queue() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const WaH2ReminderQueueSheet(),
+    );
   }
 
   Future<void> _openSendSheet(Invoice invoice) async {
@@ -140,6 +150,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     final canDelete = RbacGuard.canUser(user, AppPermission.deleteInvoice);
     final filter = ref.watch(invoicesFilterProvider);
     final invoicesAsync = ref.watch(invoicesDataProvider);
+    final pendingWaCount = ref.watch(autoWaPendingCountProvider);
 
     return Scaffold(
       backgroundColor: AppConstants.softBackground,
@@ -231,26 +242,78 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Cari No. Tagihan, Unit, atau Nama Penyewa...',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    suffixIcon: filter.searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              ref.read(invoicesFilterProvider.notifier).state =
-                                  filter.copyWith(searchQuery: '', page: 1);
-                            },
-                          )
-                        : null,
-                  ),
-                  onChanged: (val) {
-                    ref.read(invoicesFilterProvider.notifier).state = filter
-                        .copyWith(searchQuery: val, page: 1);
-                  },
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        decoration: InputDecoration(
+                          hintText:
+                              'Cari No. Tagihan, Unit, atau Nama Penyewa...',
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                          ),
+                          suffixIcon: filter.searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.clear_rounded,
+                                    size: 18,
+                                  ),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    ref
+                                        .read(invoicesFilterProvider.notifier)
+                                        .state = filter.copyWith(
+                                      searchQuery: '',
+                                      page: 1,
+                                    );
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: (val) {
+                          ref.read(invoicesFilterProvider.notifier).state =
+                              filter.copyWith(searchQuery: val, page: 1);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message:
+                          'Antrean & Pratinjau Tagih Otomatis WhatsApp H-2',
+                      child: OutlinedButton.icon(
+                        onPressed: _openWaH2Queue,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: pendingWaCount > 0
+                              ? Colors.white
+                              : const Color(0xFF065F46),
+                          backgroundColor: pendingWaCount > 0
+                              ? AppConstants.statusPaid
+                              : const Color(0xFFECFDF5),
+                          side: BorderSide(
+                            color: pendingWaCount > 0
+                                ? AppConstants.statusPaid
+                                : const Color(0xFFA7F3D0),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 12,
+                          ),
+                        ),
+                        icon: const Icon(Icons.chat_rounded, size: 17),
+                        label: Text(
+                          pendingWaCount > 0
+                              ? 'WA H-2 ($pendingWaCount)'
+                              : 'WA H-2',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 invoicesAsync.maybeWhen(

@@ -3,6 +3,7 @@ import 'package:apartrent_management/core/database/app_database.dart';
 import 'package:apartrent_management/core/network/api_client.dart';
 import 'package:apartrent_management/core/providers/core_providers.dart';
 import 'package:apartrent_management/core/services/app_update_service.dart';
+import 'package:apartrent_management/features/invoices/presentation/auto_wa_reminder_controller.dart';
 import 'package:apartrent_management/features/update/domain/app_update_info.dart';
 import 'package:apartrent_management/features/update/presentation/update_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -151,6 +152,7 @@ void main() {
             appDatabaseProvider.overrideWithValue(inMemoryDb),
             appUpdateServiceProvider.overrideWithValue(fakeUpdateService),
             autoCheckUpdatesProvider.overrideWithValue(true),
+            autoRunWaCheckOnStartupProvider.overrideWithValue(false),
           ],
           child: const ApartRentApp(),
         ),

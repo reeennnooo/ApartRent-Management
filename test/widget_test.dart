@@ -1,6 +1,7 @@
 import 'package:apartrent_management/app.dart';
 import 'package:apartrent_management/core/database/app_database.dart';
 import 'package:apartrent_management/core/providers/core_providers.dart';
+import 'package:apartrent_management/features/invoices/presentation/auto_wa_reminder_controller.dart';
 import 'package:apartrent_management/features/units/data/unit_repository_impl.dart';
 import 'package:apartrent_management/features/units/domain/apartment_unit.dart';
 import 'package:apartrent_management/features/update/presentation/update_controller.dart';
@@ -67,6 +68,7 @@ void main() {
           overrides: [
             appDatabaseProvider.overrideWithValue(inMemoryDb),
             autoCheckUpdatesProvider.overrideWithValue(false),
+            autoRunWaCheckOnStartupProvider.overrideWithValue(false),
           ],
           child: const ApartRentApp(),
         ),

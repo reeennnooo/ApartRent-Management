@@ -12,7 +12,7 @@ class AppDatabase {
   AppDatabase({this.factory, this.customPath});
 
   static const String dbFileName = 'apartrent_management.db';
-  static const int dbVersion = 2;
+  static const int dbVersion = 3;
 
   final DatabaseFactory? factory;
   final String? customPath;
@@ -51,13 +51,16 @@ class AppDatabase {
     );
   }
 
+  Future<Set<String>> _getColumnNames(Database db, String tableName) async {
+    final rows = await db.rawQuery('PRAGMA table_info($tableName)');
+    return rows.map((row) => (row['name'] as String?) ?? '').toSet();
+  }
+
   /// Preserves all existing SQLite tables and records across in-place APK updates.
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
-      // Remove all finance staff accounts, keeping only the Admin account.
       await db.delete('users', where: "role != 'admin'");
 
-      // Ensure at least 1 Admin account exists.
       final adminCountRows = await db.rawQuery(
         "SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin'",
       );
@@ -73,16 +76,67 @@ class AppDatabase {
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
       }
 
-      // Add per-unit payment due date & tenant payment date columns safely.
-      final unitColumns = await db.rawQuery('PRAGMA table_info(units)');
-      final colNames = unitColumns
-          .map((row) => (row['name'] as String?) ?? '')
-          .toSet();
-      if (!colNames.contains('payment_due_date')) {
+      final unitCols = await _getColumnNames(db, 'units');
+      if (!unitCols.contains('payment_due_date')) {
         await db.execute('ALTER TABLE units ADD COLUMN payment_due_date TEXT');
       }
-      if (!colNames.contains('last_payment_date')) {
+      if (!unitCols.contains('last_payment_date')) {
         await db.execute('ALTER TABLE units ADD COLUMN last_payment_date TEXT');
+      }
+    }
+
+    if (oldVersion < 3) {
+      final unitCols = await _getColumnNames(db, 'units');
+      if (!unitCols.contains('last_auto_wa_due_date')) {
+        await db.execute(
+          'ALTER TABLE units ADD COLUMN last_auto_wa_due_date TEXT',
+        );
+      }
+
+      final invCols = await _getColumnNames(db, 'invoices');
+      if (invCols.isNotEmpty && !invCols.contains('auto_wa_reminded_at')) {
+        await db.execute(
+          'ALTER TABLE invoices ADD COLUMN auto_wa_reminded_at TEXT',
+        );
+      }
+
+      final settingCols = await _getColumnNames(db, 'app_settings');
+      if (settingCols.isNotEmpty) {
+        if (!settingCols.contains('auto_wa_enabled')) {
+          await db.execute(
+            'ALTER TABLE app_settings ADD COLUMN auto_wa_enabled INTEGER NOT NULL DEFAULT 1',
+          );
+        }
+        if (!settingCols.contains('auto_wa_days_before')) {
+          await db.execute(
+            'ALTER TABLE app_settings ADD COLUMN auto_wa_days_before INTEGER NOT NULL DEFAULT 2',
+          );
+        }
+        if (!settingCols.contains('auto_wa_send_hour')) {
+          await db.execute(
+            'ALTER TABLE app_settings ADD COLUMN auto_wa_send_hour INTEGER NOT NULL DEFAULT 9',
+          );
+        }
+        if (!settingCols.contains('auto_wa_company_name')) {
+          await db.execute(
+            "ALTER TABLE app_settings ADD COLUMN auto_wa_company_name TEXT NOT NULL DEFAULT 'PT Sahabat Sakinah Amanah'",
+          );
+        }
+        if (!settingCols.contains('wa_gateway_provider')) {
+          await db.execute(
+            "ALTER TABLE app_settings ADD COLUMN wa_gateway_provider TEXT NOT NULL DEFAULT 'wa_link'",
+          );
+        }
+        if (!settingCols.contains('wa_gateway_url')) {
+          await db.execute(
+            "ALTER TABLE app_settings ADD COLUMN wa_gateway_url TEXT NOT NULL DEFAULT ''",
+          );
+        }
+        if (!settingCols.contains('wa_gateway_token')) {
+          await db.execute(
+            "ALTER TABLE app_settings ADD COLUMN wa_gateway_token TEXT NOT NULL DEFAULT ''",
+          );
+        }
       }
     }
   }
@@ -113,6 +167,7 @@ class AppDatabase {
         status TEXT NOT NULL DEFAULT 'vacant',
         payment_due_date TEXT,
         last_payment_date TEXT,
+        last_auto_wa_due_date TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -146,6 +201,7 @@ class AppDatabase {
         paid_at TEXT,
         last_sent_at TEXT,
         last_sent_channel TEXT,
+        auto_wa_reminded_at TEXT,
         notes TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
@@ -163,6 +219,13 @@ class AppDatabase {
         default_late_fee INTEGER NOT NULL DEFAULT 50000,
         default_due_day INTEGER NOT NULL DEFAULT 10,
         api_base_url TEXT NOT NULL DEFAULT '',
+        auto_wa_enabled INTEGER NOT NULL DEFAULT 1,
+        auto_wa_days_before INTEGER NOT NULL DEFAULT 2,
+        auto_wa_send_hour INTEGER NOT NULL DEFAULT 9,
+        auto_wa_company_name TEXT NOT NULL DEFAULT 'PT Sahabat Sakinah Amanah',
+        wa_gateway_provider TEXT NOT NULL DEFAULT 'wa_link',
+        wa_gateway_url TEXT NOT NULL DEFAULT '',
+        wa_gateway_token TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL
       )
     ''');
@@ -226,6 +289,13 @@ class AppDatabase {
       'default_late_fee': AppConstants.defaultLateFee,
       'default_due_day': AppConstants.defaultDueDay,
       'api_base_url': '',
+      'auto_wa_enabled': 1,
+      'auto_wa_days_before': AppConstants.defaultAutoWaDaysBefore,
+      'auto_wa_send_hour': AppConstants.defaultAutoWaSendHour,
+      'auto_wa_company_name': AppConstants.defaultCompanyName,
+      'wa_gateway_provider': 'wa_link',
+      'wa_gateway_url': '',
+      'wa_gateway_token': '',
       'updated_at': now,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
 

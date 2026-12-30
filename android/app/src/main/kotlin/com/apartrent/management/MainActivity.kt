@@ -1,9 +1,12 @@
 package com.apartrent.management
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -13,6 +16,35 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     companion object {
         private const val UPDATER_CHANNEL = "com.apartrent.management/app_updater"
+        private const val WA_REMINDER_CHANNEL = "com.apartrent.management/wa_reminder"
+        private const val REQ_POST_NOTIFICATIONS = 4001
+    }
+
+    private var pendingOpenWaH2Queue: Boolean = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(WaReminderNotificationHelper.EXTRA_OPEN_WA_H2_QUEUE, false) == true) {
+            pendingOpenWaH2Queue = true
+        }
+        WaReminderNotificationHelper.ensureChannel(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !WaReminderNotificationHelper.hasNotificationPermission(this)
+        ) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQ_POST_NOTIFICATIONS,
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(WaReminderNotificationHelper.EXTRA_OPEN_WA_H2_QUEUE, false)) {
+            pendingOpenWaH2Queue = true
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -77,6 +109,35 @@ class MainActivity : FlutterActivity() {
                             null,
                         )
                     }
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            WA_REMINDER_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "syncWaReminderSchedule" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: true
+                    WaReminderJobService.scheduleOrCancel(applicationContext, enabled)
+                    result.success(true)
+                }
+
+                "showWaReminderNotification" -> {
+                    val title = call.argument<String>("title")
+                        ?: "PT Sahabat Sakinah Amanah"
+                    val body = call.argument<String>("body") ?: ""
+                    WaReminderNotificationHelper.show(applicationContext, title, body)
+                    result.success(true)
+                }
+
+                "consumeOpenWaQueueIntent" -> {
+                    val shouldOpen = pendingOpenWaH2Queue
+                    pendingOpenWaH2Queue = false
+                    result.success(shouldOpen)
                 }
 
                 else -> result.notImplemented()

@@ -29,6 +29,9 @@ class AppConstants {
   static const int defaultDueDay = 10;
   static const int defaultLateFee = 50000;
   static const String defaultPin = '123456';
+  static const String defaultCompanyName = 'PT Sahabat Sakinah Amanah';
+  static const int defaultAutoWaDaysBefore = 2;
+  static const int defaultAutoWaSendHour = 9;
 
   static const List<String> unitTypes = ['Studio', '1BR', '2BR'];
   static const List<String> vaBanks = ['BCA', 'Mandiri', 'BNI', 'BRI'];
